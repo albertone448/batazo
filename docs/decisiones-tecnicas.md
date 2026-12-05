@@ -45,6 +45,7 @@ Cada entrada tiene el mismo formato: contexto, decisión, por qué y consecuenci
 | [DT-29](#dt-29) | Envío de correos con MailKit y Mailpit | 5 dic 2026 |
 | [DT-30](#dt-30) | Restablecimiento de contraseña por enlace | 5 dic 2026 |
 | [DT-31](#dt-31) | Limitación de solicitudes por IP | 5 dic 2026 |
+| [DT-32](#dt-32) | Encabezados de seguridad HTTP, HSTS y CSP | 5 dic 2026 |
 
 <a id="dt-01"></a>
 
@@ -904,6 +905,33 @@ web/                      (React, fuera de la solución .NET)
 
 [Volver arriba](#registro-de-decisiones-técnicas)
 
+<a id="dt-32"></a>
+
+### DT-32 · Encabezados de seguridad HTTP, HSTS y CSP
+
+**Contexto.** F1-18 exige endurecer las respuestas HTTP con HSTS, redirección a HTTPS, `X-Content-Type-Options`, `Referrer-Policy` y una `Content-Security-Policy` compatible con el build de Vite y las fuentes alojadas, además de corregir el aviso `"Failed to determine the https port"` que generaba el health check interno de Render.
+
+**Decisión.**
+
+- **HTTPS y HSTS fuera de desarrollo.** Se configura `AddHsts(MaxAge = 365 días)` y `AddHttpsRedirection(HttpsPort = 443)` fuera de `Development`. `UseHsts()` se ejecuta tras `UseForwardedHeaders()`, y `UseHttpsRedirection()` se envuelve en `UseWhen(ctx => !ctx.Request.Path.StartsWithSegments("/health"), ...)` para que el health check interno por HTTP de Render no redirija ni registre avisos.
+- **Middleware `UseSecurityHeaders()`** (antes de `UseStaticFiles()`, para cubrir tanto archivos estáticos/HTML como la API):
+  - `X-Content-Type-Options: nosniff`
+  - `Referrer-Policy: strict-origin-when-cross-origin`
+  - `X-Frame-Options: DENY`
+  - `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`
+
+**Por qué.**
+
+- Fijar `HttpsPort = 443` y excluir `/health` resuelve el aviso de puerto HTTPS sin desactivar la redirección para tráfico externo.
+- El build de Vite y las fuentes locales (`Inter` y `Montserrat`) se sirven desde `'self'`, así que no hace falta abrir `script-src` ni dominios externos.
+- `style-src-attr 'unsafe-inline'` permite atributos `style="..."` puntuales como el color dinámico del equipo en `TeamBadge` sin permitir bloques `<style>` ni scripts inline.
+
+**Consecuencias.**
+
+- Si en el futuro se agrega un recurso externo (por ejemplo escudos desde un CDN), habrá que ampliar explícitamente la directiva correspondiente en `SecurityHeadersMiddleware`.
+
+[Volver arriba](#registro-de-decisiones-técnicas)
+
 ---
 
 <a id="english"></a>
@@ -949,6 +977,7 @@ Every entry follows the same format: context, decision, rationale and consequenc
 | [TD-29](#td-29) | Email delivery with MailKit and Mailpit | Dec 5, 2026 |
 | [TD-30](#td-30) | Password reset by link | Dec 5, 2026 |
 | [TD-31](#td-31) | Per-IP rate limiting | Dec 5, 2026 |
+| [TD-32](#td-32) | HTTP security headers, HSTS and CSP | Dec 5, 2026 |
 
 <a id="td-01"></a>
 
@@ -1805,5 +1834,32 @@ web/                      (React, outside the .NET solution)
 
 - Counters live in-process: they reset on deploy and are single-instance only (adequate for Render's free tier).
 - Users sharing a Wi-Fi NAT share the same IP bucket; the limits are sized for small groups.
+
+[Back to top](#registro-de-decisiones-técnicas)
+
+<a id="td-32"></a>
+
+### TD-32 · HTTP security headers, HSTS and CSP
+
+**Context.** F1-18 requires hardening HTTP responses with HSTS, HTTPS redirection, `X-Content-Type-Options`, `Referrer-Policy` and a `Content-Security-Policy` compatible with the Vite build and self-hosted fonts, while fixing the `"Failed to determine the https port"` warning caused by Render's internal health check.
+
+**Decision.**
+
+- **HTTPS and HSTS outside development.** `AddHsts(MaxAge = 365 days)` and `AddHttpsRedirection(HttpsPort = 443)` are configured outside `Development`. `UseHsts()` runs after `UseForwardedHeaders()`, and `UseHttpsRedirection()` is wrapped in `UseWhen(ctx => !ctx.Request.Path.StartsWithSegments("/health"), ...)` so Render's plain-HTTP internal health check neither redirects nor logs warnings.
+- **`UseSecurityHeaders()` middleware** (registered before `UseStaticFiles()` so static assets, HTML and API responses all receive the headers):
+  - `X-Content-Type-Options: nosniff`
+  - `Referrer-Policy: strict-origin-when-cross-origin`
+  - `X-Frame-Options: DENY`
+  - `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`
+
+**Rationale.**
+
+- Setting `HttpsPort = 443` and excluding `/health` eliminates the HTTPS port warning while keeping HTTPS redirection active for external traffic.
+- The Vite production bundle and self-hosted fonts (`Inter`, `Montserrat`) are served from `'self'`, so `script-src` stays strictly `'self'`.
+- `style-src-attr 'unsafe-inline'` allows dynamic inline `style` attributes such as team colors in `TeamBadge` without opening `<style>` tags or inline scripts.
+
+**Consequences.**
+
+- Any future external asset origin (such as a CDN) will require explicitly updating `SecurityHeadersMiddleware`.
 
 [Back to top](#registro-de-decisiones-técnicas)
