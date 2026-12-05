@@ -44,6 +44,7 @@ Cada entrada tiene el mismo formato: contexto, decisión, por qué y consecuenci
 | [DT-28](#dt-28) | Rol de administrador global y política Admin | 5 dic 2026 |
 | [DT-29](#dt-29) | Envío de correos con MailKit y Mailpit | 5 dic 2026 |
 | [DT-30](#dt-30) | Restablecimiento de contraseña por enlace | 5 dic 2026 |
+| [DT-31](#dt-31) | Limitación de solicitudes por IP | 5 dic 2026 |
 
 <a id="dt-01"></a>
 
@@ -874,6 +875,35 @@ web/                      (React, fuera de la solución .NET)
 
 [Volver arriba](#registro-de-decisiones-técnicas)
 
+<a id="dt-31"></a>
+
+### DT-31 · Limitación de solicitudes por IP
+
+**Contexto.** Los endpoints públicos de autenticación (login, registro, restablecimiento) y la futura unión a quinielas por código (`KAN-60`) son los puntos expuestos a fuerza bruta, abuso de correos o adivinación de códigos. F1-17 exige limitación nativa por IP respondiendo `429` con un mensaje claro.
+
+**Decisión.**
+
+- **Rate limiter nativo de ASP.NET Core** (`RateLimitPolicies.AddBatazoRateLimiting` y `UseRateLimiter()` después de `UseForwardedHeaders()`).
+- **Particionado por IP remota** (`HttpContext.Connection.RemoteIpAddress`), que refleja la IP real del cliente detrás de Render gracias a `UseForwardedHeaders()` ([DT-15](#dt-15)).
+- **Políticas de ventana fija (`QueueLimit = 0`):**
+  - `auth-login`: 10 solicitudes / 1 minuto por IP (`POST /api/auth/login`).
+  - `auth-register`: 5 solicitudes / 15 minutos por IP (`POST /api/auth/register`).
+  - `auth-password-reset`: 5 solicitudes / 15 minutos por IP (`POST /api/auth/forgot-password` y `POST /api/auth/reset-password`).
+  - `pool-join`: 10 solicitudes / 15 minutos por IP (lista para `KAN-60` en etapa 3).
+- **Respuesta `429` uniforme.** `OnRejected` devuelve `application/problem+json` con `status: 429`, `code: "rate-limit.exceeded"`, `detail` en español, `traceId` y encabezado `Retry-After`.
+
+**Por qué.**
+
+- El middleware nativo no agrega dependencias externas ni requiere Redis para una sola instancia en Render.
+- Usar ventanas fijas en memoria con límites por IP reduce fuerza bruta y envío masivo de correos sin entorpecer el uso normal de un grupo de amigos.
+
+**Consecuencias.**
+
+- Los contadores viven en memoria del proceso: se reinician en cada despliegue y solo aplican a una instancia única (suficiente para Render free tier).
+- Si varios amigos comparten la misma red Wi-Fi (misma IP pública), comparten el cupo de esa IP; los límites elegidos (10 login/min, 5 registros/15 min) son holgados para un grupo pequeño.
+
+[Volver arriba](#registro-de-decisiones-técnicas)
+
 ---
 
 <a id="english"></a>
@@ -918,6 +948,7 @@ Every entry follows the same format: context, decision, rationale and consequenc
 | [TD-28](#td-28) | Global administrator role and Admin policy | Dec 5, 2026 |
 | [TD-29](#td-29) | Email delivery with MailKit and Mailpit | Dec 5, 2026 |
 | [TD-30](#td-30) | Password reset by link | Dec 5, 2026 |
+| [TD-31](#td-31) | Per-IP rate limiting | Dec 5, 2026 |
 
 <a id="td-01"></a>
 
@@ -1745,5 +1776,34 @@ web/                      (React, outside the .NET solution)
 **Consequences.**
 
 - Each authenticated request performs a lightweight `asp_net_users` lookup to validate the `SecurityStamp`, which is negligible for a private friends' app.
+
+[Back to top](#registro-de-decisiones-técnicas)
+
+<a id="td-31"></a>
+
+### TD-31 · Per-IP rate limiting
+
+**Context.** Public authentication endpoints (login, registration, password reset) and future pool-join endpoints (`KAN-60`) are exposed to brute force, email abuse and invite-code guessing. F1-17 requires native per-IP rate limiting returning `429` with a clear message.
+
+**Decision.**
+
+- **Built-in ASP.NET Core rate limiter** (`RateLimitPolicies.AddBatazoRateLimiting` and `UseRateLimiter()` after `UseForwardedHeaders()`).
+- **Partitioned by remote IP** (`HttpContext.Connection.RemoteIpAddress`), reflecting the real client IP behind Render via `UseForwardedHeaders()` ([TD-15](#td-15)).
+- **Fixed-window policies (`QueueLimit = 0`):**
+  - `auth-login`: 10 requests / 1 minute per IP (`POST /api/auth/login`).
+  - `auth-register`: 5 requests / 15 minutes per IP (`POST /api/auth/register`).
+  - `auth-password-reset`: 5 requests / 15 minutes per IP (`POST /api/auth/forgot-password` and `POST /api/auth/reset-password`).
+  - `pool-join`: 10 requests / 15 minutes per IP (ready for `KAN-60` in stage 3).
+- **Consistent `429` response.** `OnRejected` returns `application/problem+json` with `status: 429`, `code: "rate-limit.exceeded"`, a Spanish `detail`, `traceId` and `Retry-After`.
+
+**Rationale.**
+
+- Native middleware adds no external dependencies and needs no Redis for a single Render instance.
+- Per-IP fixed windows mitigate brute force and email flooding without hurting normal usage.
+
+**Consequences.**
+
+- Counters live in-process: they reset on deploy and are single-instance only (adequate for Render's free tier).
+- Users sharing a Wi-Fi NAT share the same IP bucket; the limits are sized for small groups.
 
 [Back to top](#registro-de-decisiones-técnicas)
