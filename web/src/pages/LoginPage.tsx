@@ -115,6 +115,10 @@ export function LoginPage() {
         </form>
 
         <p className={styles.footer}>
+          <Link to="/olvide-contrasena">¿Olvidaste tu contraseña?</Link>
+        </p>
+
+        <p className={styles.footer}>
           ¿No tienes cuenta?{' '}
           <Link to="/registro" state={location.state}>
             Crea una
