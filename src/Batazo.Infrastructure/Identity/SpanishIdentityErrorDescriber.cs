@@ -64,4 +64,10 @@ public sealed class SpanishIdentityErrorDescriber : IdentityErrorDescriber
         Code = nameof(PasswordRequiresUniqueChars),
         Description = $"La contraseña debe tener al menos {uniqueChars} caracteres distintos.",
     };
+
+    public override IdentityError PasswordMismatch() => new()
+    {
+        Code = nameof(PasswordMismatch),
+        Description = "La contraseña actual no es correcta.",
+    };
 }
