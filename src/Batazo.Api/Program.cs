@@ -96,3 +96,5 @@ app.Map("/api/{**path}", () => Results.Problem(statusCode: StatusCodes.Status404
 app.MapFallbackToFile("index.html");
 
 app.Run();
+
+public partial class Program;
