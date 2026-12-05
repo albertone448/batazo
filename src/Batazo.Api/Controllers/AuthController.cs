@@ -1,5 +1,6 @@
 using Batazo.Api.Contracts.Auth;
 using Batazo.Infrastructure.Identity;
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -10,8 +11,16 @@ namespace Batazo.Api.Controllers;
 [Route("api/auth")]
 public sealed class AuthController(
     UserManager<ApplicationUser> userManager,
-    SignInManager<ApplicationUser> signInManager) : ControllerBase
+    SignInManager<ApplicationUser> signInManager,
+    IAntiforgery antiforgery) : ControllerBase
 {
+    [HttpGet("csrf")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public ActionResult<CsrfTokenResponse> Csrf()
+    {
+        var tokens = antiforgery.GetAndStoreTokens(HttpContext);
+        return new CsrfTokenResponse(tokens.RequestToken!);
+    }
     [HttpPost("register")]
     public async Task<IActionResult> Register(RegisterRequest request)
     {

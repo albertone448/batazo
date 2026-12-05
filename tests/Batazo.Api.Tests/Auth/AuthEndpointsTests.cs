@@ -34,6 +34,7 @@ public sealed class AuthEndpointsTests(BatazoWebApplicationFactory factory)
             username: "repetido");
 
         using var secondClient = CreateClient();
+        await AuthTestHelpers.RefreshCsrfTokenAsync(secondClient);
         var response = await secondClient.PostAsJsonAsync("/api/auth/register", new
         {
             email = "dos@example.com",
@@ -68,7 +69,7 @@ public sealed class AuthEndpointsTests(BatazoWebApplicationFactory factory)
         Assert.Equal(HttpStatusCode.BadRequest, missingEmail.StatusCode);
 
         await AuthTestHelpers.RegisterAndSignInAsync(client, "real@example.com", "real_user");
-        await client.PostAsync("/api/auth/logout", null);
+        await AuthTestHelpers.LogoutAsync(client);
 
         var wrongPassword = await AuthTestHelpers.LoginAsync(client, "real@example.com", "Wrong123!");
         Assert.Equal(HttpStatusCode.BadRequest, wrongPassword.StatusCode);
@@ -88,7 +89,7 @@ public sealed class AuthEndpointsTests(BatazoWebApplicationFactory factory)
     {
         using var client = CreateClient();
         await AuthTestHelpers.RegisterAndSignInAsync(client, "lock@example.com", "lock_user");
-        await client.PostAsync("/api/auth/logout", null);
+        await AuthTestHelpers.LogoutAsync(client);
 
         for (var i = 0; i < 4; i++)
         {
@@ -106,8 +107,7 @@ public sealed class AuthEndpointsTests(BatazoWebApplicationFactory factory)
         using var client = CreateClient();
         await AuthTestHelpers.RegisterAndSignInAsync(client, "sale@example.com", "sale_user");
 
-        var logout = await client.PostAsync("/api/auth/logout", null);
-        Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+        await AuthTestHelpers.LogoutAsync(client);
 
         var me = await client.GetAsync("/api/auth/me");
         Assert.Equal(HttpStatusCode.Unauthorized, me.StatusCode);

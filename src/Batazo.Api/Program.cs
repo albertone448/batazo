@@ -1,3 +1,4 @@
+using Batazo.Api.Security;
 using Batazo.Infrastructure;
 using Batazo.Infrastructure.Identity;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -40,9 +41,20 @@ builder.Services.ConfigureApplicationCookie(options =>
     };
 });
 
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "X-CSRF-TOKEN";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+        ? CookieSecurePolicy.SameAsRequest
+        : CookieSecurePolicy.Always;
+});
+
 // Add services to the container.
 builder.Services.AddControllers(options =>
 {
+    options.Filters.Add<ValidateAntiforgeryFilter>();
     options.ModelMetadataDetailsProviders.Add(new SystemTextJsonValidationMetadataProvider());
     options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true;
     options.ModelBindingMessageProvider.SetMissingRequestBodyRequiredValueAccessor(
