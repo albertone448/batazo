@@ -96,7 +96,11 @@ public sealed class AuthController(
         }
 
         // Registration always sets both, so they are never null here.
-        return new CurrentUserResponse(user.Id, user.UserName!, user.Email!);
+        return new CurrentUserResponse(
+            user.Id,
+            user.UserName!,
+            user.Email!,
+            User.IsInRole(Roles.Admin));
     }
 
     // Identity reports errors by code, not by field. Unknown codes go under the

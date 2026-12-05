@@ -41,6 +41,7 @@ Cada entrada tiene el mismo formato: contexto, decisión, por qué y consecuenci
 | [DT-25](#dt-25) | Inicio, cierre de sesión y claves de Data Protection | 5 dic 2026 |
 | [DT-26](#dt-26) | Infraestructura de pruebas de integración | 5 dic 2026 |
 | [DT-27](#dt-27) | Protección CSRF con Antiforgery y encabezado | 5 dic 2026 |
+| [DT-28](#dt-28) | Rol de administrador global y política Admin | 5 dic 2026 |
 
 <a id="dt-01"></a>
 
@@ -791,6 +792,32 @@ web/                      (React, fuera de la solución .NET)
 
 [Volver arriba](#registro-de-decisiones-técnicas)
 
+<a id="dt-28"></a>
+
+### DT-28 · Rol de administrador global y política Admin
+
+**Contexto.** Batazo distingue entre el administrador global (quien gestiona equipos, competiciones, partidos públicos y resultados) y el administrador de cada quiniela. F1-14 exige crear el rol `Admin` en Identity, sembrar el primer administrador desde variables de entorno al arrancar y proteger los endpoints de administración con la política `"Admin"`.
+
+**Decisión.**
+
+- **Rol `Admin` (`Roles.Admin`) y política `"Admin"`.** En `Program.cs` se registra la política `"Admin"` mediante `RequireRole(Roles.Admin)`. Todos los controladores de administración global (empezando por `AdminController`) llevan `[Authorize(Policy = Roles.Admin)]`.
+- **Siembra idempotente al arrancar (`AdminSeeder.SeedAdminAsync`).** Lee `AdminSeedOptions` (`SeedAdmin:Email`, `SeedAdmin:Username`, `SeedAdmin:Password`). Siempre asegura que exista el rol `Admin`. Si `SeedAdmin:Email` está configurado:
+  - Si el usuario ya existe, conserva su nombre y contraseña y solo le asigna el rol `Admin` si aún no lo tiene.
+  - Si no existe, exige `Username` y `Password`, crea la cuenta y le asigna el rol `Admin`.
+- **Exposición al frontend.** `GET /api/auth/me` añade `isAdmin` calculado con `User.IsInRole(Roles.Admin)` (coincidiendo exactamente con los claims de la cookie que evalúa `[Authorize(Policy = "Admin")]`). `useIsGlobalAdmin` deja de ser provisional y lee `isAdmin` desde `useCurrentUser`.
+
+**Por qué.**
+
+- Permitir promover un correo existente evita obligar a crear una cuenta duplicada cuando el administrador ya se registró.
+- Usar `User.IsInRole(Roles.Admin)` en `/me` garantiza que el enlace "Administración" solo aparezca cuando la cookie actual ya tiene el claim del rol, evitando desajustes entre UI y 403.
+
+**Consecuencias.**
+
+- Si un usuario ya tenía sesión iniciada cuando se le asignó el rol `Admin`, debe cerrar sesión y volver a entrar una vez para que su cookie incorpore el claim del rol.
+- Las variables `SeedAdmin__*` pueden retirarse después de la siembra inicial sin impedir el arranque.
+
+[Volver arriba](#registro-de-decisiones-técnicas)
+
 ---
 
 <a id="english"></a>
@@ -832,6 +859,7 @@ Every entry follows the same format: context, decision, rationale and consequenc
 | [TD-25](#td-25) | Sign-in, sign-out and Data Protection keys | Dec 5, 2026 |
 | [TD-26](#td-26) | Integration test infrastructure | Dec 5, 2026 |
 | [TD-27](#td-27) | CSRF protection with Antiforgery and request header | Dec 5, 2026 |
+| [TD-28](#td-28) | Global administrator role and Admin policy | Dec 5, 2026 |
 
 <a id="td-01"></a>
 
@@ -1579,5 +1607,31 @@ web/                      (React, outside the .NET solution)
 
 - External clients (`curl`, integration tests) must fetch `GET /api/auth/csrf` with cookies enabled and send `X-CSRF-TOKEN` on mutating requests.
 - Persisting Data Protection keys in PostgreSQL ([TD-25](#td-25)) ensures antiforgery tokens remain valid across restarts and deploys.
+
+[Back to top](#registro-de-decisiones-técnicas)
+
+<a id="td-28"></a>
+
+### TD-28 · Global administrator role and Admin policy
+
+**Context.** Batazo distinguishes between the global administrator (who manages teams, competitions, public matches and results) and each pool's administrator. F1-14 requires creating the `Admin` role in Identity, seeding the first administrator from environment variables on startup, and protecting administration endpoints with the `"Admin"` policy.
+
+**Decision.**
+
+- **`Admin` role (`Roles.Admin`) and `"Admin"` policy.** `Program.cs` registers the `"Admin"` policy with `RequireRole(Roles.Admin)`. All global admin controllers (starting with `AdminController`) carry `[Authorize(Policy = Roles.Admin)]`.
+- **Idempotent startup seeding (`AdminSeeder.SeedAdminAsync`).** Reads `AdminSeedOptions` (`SeedAdmin:Email`, `SeedAdmin:Username`, `SeedAdmin:Password`). Always ensures the `Admin` role exists. When `SeedAdmin:Email` is configured:
+  - If the user already exists, keeps their username and password untouched and grants the `Admin` role if missing.
+  - If the user does not exist yet, requires `Username` and `Password`, creates the account and grants the `Admin` role.
+- **Frontend exposure.** `GET /api/auth/me` adds `isAdmin` from `User.IsInRole(Roles.Admin)` (matching the exact cookie claims evaluated by `[Authorize(Policy = "Admin")]`). `useIsGlobalAdmin` reads `isAdmin` from `useCurrentUser`.
+
+**Rationale.**
+
+- Supporting promotion of an existing email avoids creating duplicate accounts when the administrator already signed up.
+- Reading `User.IsInRole(Roles.Admin)` in `/me` keeps the UI "Administración" link consistent with the active cookie claims.
+
+**Consequences.**
+
+- A user who already had an active session when granted the `Admin` role must sign out and sign back in once so their cookie includes the role claim.
+- `SeedAdmin__*` variables can be removed after initial seeding without blocking startup.
 
 [Back to top](#registro-de-decisiones-técnicas)
