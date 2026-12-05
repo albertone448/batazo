@@ -1,5 +1,5 @@
 import type { FormEvent } from 'react';
-import { Link } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { getErrorMessage } from '../api/errorMessages';
 import { getFieldErrors, type FieldErrors } from '../api/fieldErrors';
 import logoInverseUrl from '../assets/brand/batazo-logo-horizontal-inverse.svg';
@@ -10,7 +10,9 @@ import {
   isValidUsername,
   USERNAME_FORMAT_MESSAGE,
 } from '../auth/accountRules';
+import { getSafeReturnPath } from '../auth/returnPath';
 import { useRegister, type RegisterInput } from '../auth/useRegister';
+import { useSessionStatus } from '../auth/useSessionStatus';
 import { Alert } from '../components/Alert';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
@@ -57,9 +59,18 @@ function validate(values: RegisterInput): FieldErrors {
 }
 
 export function RegisterPage() {
+  const sessionStatus = useSessionStatus();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const returnPath = getSafeReturnPath(location.state);
+
   const register = useRegister();
   const { values, errors, field, validateAll, setServerErrors, formRef } =
     useFormValidation(INITIAL_VALUES, validate);
+
+  if (sessionStatus === 'authenticated') {
+    return <Navigate to={returnPath} replace />;
+  }
 
   const isFieldError =
     register.isError && Object.keys(getFieldErrors(register.error)).length > 0;
@@ -78,6 +89,7 @@ export function RegisterPage() {
     }
 
     register.mutate(values, {
+      onSuccess: () => navigate(returnPath, { replace: true }),
       onError: (error) => setServerErrors(getFieldErrors(error)),
     });
   }
@@ -94,58 +106,54 @@ export function RegisterPage() {
           Crea tu cuenta
         </h1>
 
-        {register.isSuccess ? (
-          // Provisional hasta F1-12: con la sesión real, redirigir a "/".
-          <Alert tone="success" title="Tu cuenta está lista">
-            Ya iniciaste sesión con tu cuenta nueva.
-          </Alert>
-        ) : (
-          <form
-            ref={formRef}
-            noValidate
-            onSubmit={handleSubmit}
-            className={styles.form}
-          >
-            {formError && (
-              <Alert tone="danger" title={formError.title}>
-                {formError.description}
-              </Alert>
-            )}
+        <form
+          ref={formRef}
+          noValidate
+          onSubmit={handleSubmit}
+          className={styles.form}
+        >
+          {formError && (
+            <Alert tone="danger" title={formError.title}>
+              {formError.description}
+            </Alert>
+          )}
 
-            <TextField
-              label="Correo"
-              type="email"
-              autoComplete="email"
-              {...field('email')}
-            />
-            <TextField
-              label="Nombre de usuario"
-              autoComplete="username"
-              autoCapitalize="none"
-              spellCheck={false}
-              {...field('username')}
-            />
-            <TextField
-              label="Contraseña"
-              type="password"
-              autoComplete="new-password"
-              {...field('password')}
-            />
-            <TextField
-              label="Confirma la contraseña"
-              type="password"
-              autoComplete="new-password"
-              {...field('confirmPassword')}
-            />
+          <TextField
+            label="Correo"
+            type="email"
+            autoComplete="email"
+            {...field('email')}
+          />
+          <TextField
+            label="Nombre de usuario"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            {...field('username')}
+          />
+          <TextField
+            label="Contraseña"
+            type="password"
+            autoComplete="new-password"
+            {...field('password')}
+          />
+          <TextField
+            label="Confirma la contraseña"
+            type="password"
+            autoComplete="new-password"
+            {...field('confirmPassword')}
+          />
 
-            <Button type="submit" isLoading={register.isPending}>
-              Crear cuenta
-            </Button>
-          </form>
-        )}
+          <Button type="submit" isLoading={register.isPending}>
+            Crear cuenta
+          </Button>
+        </form>
 
         <p className={styles.footer}>
-          ¿Ya tienes cuenta? <Link to="/login">Inicia sesión</Link>
+          ¿Ya tienes cuenta?{' '}
+          <Link to="/login" state={location.state}>
+            Inicia sesión
+          </Link>
         </p>
       </Card>
     </div>
