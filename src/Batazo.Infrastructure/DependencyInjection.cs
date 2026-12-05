@@ -1,4 +1,6 @@
+using Batazo.Domain.Notifications;
 using Batazo.Domain.Users;
+using Batazo.Infrastructure.Email;
 using Batazo.Infrastructure.Identity;
 using Batazo.Infrastructure.Persistence;
 using Microsoft.AspNetCore.DataProtection;
@@ -21,6 +23,13 @@ public static class DependencyInjection
 
         services.AddOptions<AdminSeedOptions>()
             .Bind(configuration.GetSection(AdminSeedOptions.SectionName));
+
+        services.AddOptions<EmailOptions>()
+            .Bind(configuration.GetSection(EmailOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        services.AddTransient<IEmailSender, SmtpEmailSender>();
 
         services.AddDbContext<BatazoDbContext>((serviceProvider, options) =>
         {

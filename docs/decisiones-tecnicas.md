@@ -42,6 +42,7 @@ Cada entrada tiene el mismo formato: contexto, decisión, por qué y consecuenci
 | [DT-26](#dt-26) | Infraestructura de pruebas de integración | 5 dic 2026 |
 | [DT-27](#dt-27) | Protección CSRF con Antiforgery y encabezado | 5 dic 2026 |
 | [DT-28](#dt-28) | Rol de administrador global y política Admin | 5 dic 2026 |
+| [DT-29](#dt-29) | Envío de correos con MailKit y Mailpit | 5 dic 2026 |
 
 <a id="dt-01"></a>
 
@@ -818,6 +819,33 @@ web/                      (React, fuera de la solución .NET)
 
 [Volver arriba](#registro-de-decisiones-técnicas)
 
+<a id="dt-29"></a>
+
+### DT-29 · Envío de correos con MailKit y Mailpit
+
+**Contexto.** El restablecimiento de contraseña por enlace (F1-16) necesita enviar correos desde el backend sin acoplar el código a un proveedor concreto, con un entorno local fácil de inspeccionar y sin exponer credenciales ni contenido sensible en logs ([DT-18](#dt-18)).
+
+**Decisión.**
+
+- **Abstracción en el dominio.** `IEmailSender` y `EmailMessage(To, Subject, HtmlBody, TextBody)` viven en `Batazo.Domain/Notifications/`, siguiendo [DT-05](#dt-05).
+- **Implementación SMTP con MailKit.** `SmtpEmailSender` en `Batazo.Infrastructure/Email/` usa `MailKit` y `EmailOptions` (`ValidateDataAnnotations` y `ValidateOnStart`). En producción usa `SecureSocketOptions.StartTls` (puerto 587); en desarrollo `None` para Mailpit local.
+- **Proveedor en producción configurable por entorno.** Los valores no secretos (`Host`, `Port`, `UseStartTls`, `FromName`) viven en `appsettings.Production.json` apuntando a Gmail SMTP (`smtp.gmail.com:587`), mientras que `Email__Username`, `Email__Password` (Contraseña de aplicación) y `Email__FromAddress` viven únicamente como variables de entorno en Render. Cambiar a Brevo u otro SMTP transaccional solo requiere cambiar esas variables sin modificar código.
+- **Desarrollo local con Mailpit.** `compose.yaml` incluye el servicio `axllent/mailpit` (`127.0.0.1:1025` SMTP y `127.0.0.1:8025` interfaz web) y `appsettings.Development.json` apunta a él por defecto.
+- **Datos sensibles en logs (actualización a [DT-18](#dt-18)).** Ante un error de envío, `SmtpEmailSender` solo registra el host, el puerto, el asunto y la excepción; nunca registra credenciales, cuerpos de correo (que contienen enlaces con tokens) ni direcciones completas de destinatarios.
+
+**Por qué.**
+
+- `MailKit` es la librería SMTP recomendada por Microsoft en .NET (en lugar del obsoleto `SmtpClient` del BCL).
+- Se eligió Gmail SMTP con Contraseña de aplicación sobre Brevo para el despliegue inicial porque es un proyecto de portafolio con demos esporádicas y una cuenta gratuita de Brevo puede pausarse por inactividad prolongada; al mantener `IEmailSender` y SMTP estándar, migrar a Brevo o Resend sigue siendo un cambio de configuración.
+- Mailpit permite probar correos completos en local sin enviar nada a internet.
+
+**Consecuencias.**
+
+- Las pruebas de integración sustituyen `IEmailSender` por `FakeEmailSender` en memoria para no depender de un servidor SMTP real.
+- Si el servidor SMTP falla, `SmtpEmailSender` registra el error y relanza la excepción para que cada caso de uso decida cómo responder al cliente sin filtrar detalles internos.
+
+[Volver arriba](#registro-de-decisiones-técnicas)
+
 ---
 
 <a id="english"></a>
@@ -860,6 +888,7 @@ Every entry follows the same format: context, decision, rationale and consequenc
 | [TD-26](#td-26) | Integration test infrastructure | Dec 5, 2026 |
 | [TD-27](#td-27) | CSRF protection with Antiforgery and request header | Dec 5, 2026 |
 | [TD-28](#td-28) | Global administrator role and Admin policy | Dec 5, 2026 |
+| [TD-29](#td-29) | Email delivery with MailKit and Mailpit | Dec 5, 2026 |
 
 <a id="td-01"></a>
 
@@ -1633,5 +1662,32 @@ web/                      (React, outside the .NET solution)
 
 - A user who already had an active session when granted the `Admin` role must sign out and sign back in once so their cookie includes the role claim.
 - `SeedAdmin__*` variables can be removed after initial seeding without blocking startup.
+
+[Back to top](#registro-de-decisiones-técnicas)
+
+<a id="td-29"></a>
+
+### TD-29 · Email delivery with MailKit and Mailpit
+
+**Context.** Password reset by link (F1-16) requires sending emails from the backend without coupling application code to a specific provider, with a local inspection setup and strict handling of sensitive data in logs ([TD-18](#td-18)).
+
+**Decision.**
+
+- **Domain abstraction.** `IEmailSender` and `EmailMessage(To, Subject, HtmlBody, TextBody)` live in `Batazo.Domain/Notifications/`, following [TD-05](#td-05).
+- **SMTP implementation with MailKit.** `SmtpEmailSender` in `Batazo.Infrastructure/Email/` uses `MailKit` and `EmailOptions` (`ValidateDataAnnotations` and `ValidateOnStart`). Production uses `SecureSocketOptions.StartTls` (port 587); development uses `None` for local Mailpit.
+- **Provider-agnostic production config.** Non-secret defaults (`Host`, `Port`, `UseStartTls`, `FromName`) live in `appsettings.Production.json` targeting Gmail SMTP (`smtp.gmail.com:587`), while `Email__Username`, `Email__Password` (Google App Password) and `Email__FromAddress` exist only as Render environment variables. Switching to Brevo or another SMTP relay requires only changing environment variables.
+- **Local development with Mailpit.** `compose.yaml` adds `axllent/mailpit` (`127.0.0.1:1025` SMTP and `127.0.0.1:8025` web UI), with `appsettings.Development.json` pointing to it by default.
+- **Sensitive data in logs (update to [TD-18](#td-18)).** On delivery failure, `SmtpEmailSender` logs only host, port, subject and the exception; it never logs credentials, message bodies (which may carry reset tokens) or full recipient addresses.
+
+**Rationale.**
+
+- `MailKit` is Microsoft's recommended SMTP client for .NET (replacing the obsolete BCL `SmtpClient`).
+- Gmail SMTP with an App Password was chosen over Brevo for the initial deployment because this portfolio app may go months between demos and a free Brevo account can be paused for inactivity; keeping `IEmailSender` and standard SMTP makes switching trivial.
+- Mailpit lets developers inspect real emails locally without hitting external mail servers.
+
+**Consequences.**
+
+- Integration tests replace `IEmailSender` with an in-memory `FakeEmailSender`.
+- When SMTP delivery fails, `SmtpEmailSender` logs the failure and rethrows so each use case can handle the error without leaking internal details to clients.
 
 [Back to top](#registro-de-decisiones-técnicas)
