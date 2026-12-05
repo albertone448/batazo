@@ -1,3 +1,4 @@
+using Batazo.Domain.Notifications;
 using Batazo.Infrastructure.Identity;
 using Batazo.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
@@ -24,6 +25,8 @@ public sealed class BatazoWebApplicationFactory : WebApplicationFactory<Program>
 
     public FakeTimeProvider TimeProvider { get; } = new(DefaultUtcNow);
 
+    public FakeEmailSender EmailSender { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
@@ -40,6 +43,9 @@ public sealed class BatazoWebApplicationFactory : WebApplicationFactory<Program>
         {
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(TimeProvider);
+
+            services.RemoveAll<IEmailSender>();
+            services.AddSingleton<IEmailSender>(EmailSender);
         });
     }
 
@@ -52,6 +58,7 @@ public sealed class BatazoWebApplicationFactory : WebApplicationFactory<Program>
     public async Task ResetDatabaseAsync()
     {
         TimeProvider.SetUtcNow(DefaultUtcNow);
+        EmailSender.Clear();
 
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<BatazoDbContext>();

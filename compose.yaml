@@ -18,16 +18,30 @@ services:
       timeout: 5s
       retries: 10
 
+  mailpit:
+    image: axllent/mailpit
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
   app:
     build: .
     profiles: ["app"]
     environment:
       ConnectionStrings__Batazo: "Host=db;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}"
+      Email__Host: "mailpit"
+      Email__Port: "1025"
+      Email__UseStartTls: "false"
+      Email__FromAddress: "no-reply@batazo.local"
+      Email__FromName: "Batazo"
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
       db:
         condition: service_healthy
+      mailpit:
+        condition: service_started
 
 volumes:
   postgres-data:
