@@ -13,9 +13,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-4);
-  max-width: 960px;
   min-height: 60px;
-  margin: 0 auto;
   padding: 0 var(--space-4);
 }
 
@@ -91,6 +89,7 @@
 @media (min-width: 640px) {
   .bar {
     flex-wrap: nowrap;
+    padding: 0 var(--space-6);
   }
 
   .menuButton {
