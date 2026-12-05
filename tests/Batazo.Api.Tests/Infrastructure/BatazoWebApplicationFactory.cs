@@ -1,5 +1,7 @@
+using Batazo.Infrastructure.Identity;
 using Batazo.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -74,6 +76,18 @@ public sealed class BatazoWebApplicationFactory : WebApplicationFactory<Program>
             """;
 
         await db.Database.ExecuteSqlRawAsync(sql);
+        await Services.SeedAdminAsync();
+    }
+
+    public async Task AssignRoleAsync(Guid userId, string role)
+    {
+        using var scope = Services.CreateScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var user = await userManager.FindByIdAsync(userId.ToString());
+        Assert.NotNull(user);
+
+        var result = await userManager.AddToRoleAsync(user, role);
+        Assert.True(result.Succeeded);
     }
 
     public async Task InitializeAsync()
