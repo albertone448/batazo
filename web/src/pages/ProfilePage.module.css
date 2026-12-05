@@ -1,0 +1,45 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  max-width: 560px;
+}
+
+.heading {
+  margin: 0;
+  font: var(--text-display);
+  letter-spacing: var(--text-display-letter-spacing);
+}
+
+.sectionTitle {
+  margin: 0 0 var(--space-4);
+}
+
+.meta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-5);
+}
+
+.metaLabel {
+  font: var(--text-label);
+  color: var(--color-text-secondary);
+}
+
+.metaValue {
+  margin: 0;
+  color: var(--color-text-primary);
+  word-break: break-word;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-start;
+}
