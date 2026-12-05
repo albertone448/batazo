@@ -72,6 +72,8 @@ builder.Services.AddAntiforgery(options =>
         : CookieSecurePolicy.Always;
 });
 
+builder.Services.AddBatazoRateLimiting();
+
 // Add services to the container.
 builder.Services.AddControllers(options =>
 {
@@ -120,6 +122,8 @@ app.UseStaticFiles();
 app.UseAuthentication();
 
 app.UseAuthorization();
+
+app.UseRateLimiter();
 
 app.MapControllers();
 

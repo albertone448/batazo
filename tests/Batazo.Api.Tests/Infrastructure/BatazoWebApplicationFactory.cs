@@ -23,6 +23,8 @@ public sealed class BatazoWebApplicationFactory : WebApplicationFactory<Program>
         .WithPassword("batazo_test_password")
         .Build();
 
+    private int _clientIpCounter;
+
     public FakeTimeProvider TimeProvider { get; } = new(DefaultUtcNow);
 
     public FakeEmailSender EmailSender { get; } = new();
@@ -49,11 +51,22 @@ public sealed class BatazoWebApplicationFactory : WebApplicationFactory<Program>
         });
     }
 
-    public HttpClient CreateApiClient() => CreateClient(new WebApplicationFactoryClientOptions
+    public HttpClient CreateApiClient()
     {
-        AllowAutoRedirect = false,
-        HandleCookies = true,
-    });
+        var client = CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false,
+            HandleCookies = true,
+        });
+
+        // Give each test client a distinct IP via X-Forwarded-For so real rate-limit
+        // policies stay active without cross-test interference.
+        var sequence = Interlocked.Increment(ref _clientIpCounter);
+        var octet3 = (sequence / 250) % 250;
+        var octet4 = (sequence % 250) + 1;
+        client.DefaultRequestHeaders.Add("X-Forwarded-For", $"198.51.{octet3}.{octet4}");
+        return client;
+    }
 
     public async Task ResetDatabaseAsync()
     {
