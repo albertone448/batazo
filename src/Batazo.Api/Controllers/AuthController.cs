@@ -1,9 +1,14 @@
+using System.Text;
+using Batazo.Api.Configuration;
 using Batazo.Api.Contracts.Auth;
+using Batazo.Domain.Notifications;
 using Batazo.Infrastructure.Identity;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.Options;
 
 namespace Batazo.Api.Controllers;
 
@@ -12,7 +17,9 @@ namespace Batazo.Api.Controllers;
 public sealed class AuthController(
     UserManager<ApplicationUser> userManager,
     SignInManager<ApplicationUser> signInManager,
-    IAntiforgery antiforgery) : ControllerBase
+    IAntiforgery antiforgery,
+    IEmailSender emailSender,
+    IOptions<AppOptions> appOptions) : ControllerBase
 {
     [HttpGet("csrf")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
@@ -103,6 +110,77 @@ public sealed class AuthController(
             User.IsInRole(Roles.Admin));
     }
 
+    [HttpPost("forgot-password")]
+    public async Task<IActionResult> ForgotPassword(
+        ForgotPasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        var user = await userManager.FindByEmailAsync(request.Email);
+        if (user is not null)
+        {
+            var rawToken = await userManager.GeneratePasswordResetTokenAsync(user);
+            var encodedToken = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(rawToken));
+            var baseUrl = appOptions.Value.PublicBaseUrl.TrimEnd('/');
+            var resetUrl =
+                $"{baseUrl}/restablecer-contrasena?email={Uri.EscapeDataString(user.Email!)}&token={Uri.EscapeDataString(encodedToken)}";
+
+            var message = new EmailMessage(
+                To: user.Email!,
+                Subject: "Restablece tu contraseña en Batazo",
+                HtmlBody: $"""
+                    <p>Hola,</p>
+                    <p>Recibimos una solicitud para restablecer la contraseña de tu cuenta en Batazo.</p>
+                    <p><a href="{resetUrl}">Haz clic aquí para elegir una contraseña nueva</a></p>
+                    <p>Este enlace vence en 30 minutos y sirve una sola vez. Si no lo solicitaste, puedes ignorar este correo.</p>
+                    """,
+                TextBody: $"""
+                    Hola,
+
+                    Recibimos una solicitud para restablecer la contraseña de tu cuenta en Batazo.
+                    Abre este enlace para elegir una contraseña nueva (vence en 30 minutos y sirve una sola vez):
+
+                    {resetUrl}
+
+                    Si no lo solicitaste, puedes ignorar este correo.
+                    """);
+
+            try
+            {
+                await emailSender.SendAsync(message, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // SmtpEmailSender already logged the error without sensitive data.
+                // Keep the response identical so delivery failures never leak internal details.
+            }
+        }
+
+        return NoContent();
+    }
+
+    [HttpPost("reset-password")]
+    public async Task<IActionResult> ResetPassword(ResetPasswordRequest request)
+    {
+        var user = await userManager.FindByEmailAsync(request.Email);
+        if (user is null || !TryDecodeToken(request.Token, out var decodedToken))
+        {
+            return InvalidResetToken();
+        }
+
+        var result = await userManager.ResetPasswordAsync(user, decodedToken, request.NewPassword);
+        if (!result.Succeeded)
+        {
+            foreach (var error in result.Errors)
+            {
+                ModelState.AddModelError(ResetFieldFor(error.Code), error.Description);
+            }
+
+            return ValidationProblem(ModelState);
+        }
+
+        return NoContent();
+    }
+
     // Identity reports errors by code, not by field. Unknown codes go under the
     // empty key, which the form shows as a general error.
     private static string FieldFor(string errorCode) => errorCode switch
@@ -131,4 +209,39 @@ public sealed class AuthController(
         ModelState.AddModelError(string.Empty, "Correo o contraseña incorrectos.");
         return ValidationProblem(ModelState);
     }
+
+    private IActionResult InvalidResetToken()
+    {
+        ModelState.AddModelError(
+            string.Empty,
+            "El enlace para restablecer la contraseña no es válido o ya venció.");
+        return ValidationProblem(ModelState);
+    }
+
+    private static bool TryDecodeToken(string encodedToken, out string decodedToken)
+    {
+        try
+        {
+            var bytes = WebEncoders.Base64UrlDecode(encodedToken);
+            decodedToken = Encoding.UTF8.GetString(bytes);
+            return !string.IsNullOrEmpty(decodedToken);
+        }
+        catch (FormatException)
+        {
+            decodedToken = string.Empty;
+            return false;
+        }
+    }
+
+    private static string ResetFieldFor(string errorCode) => errorCode switch
+    {
+        nameof(IdentityErrorDescriber.PasswordTooShort)
+            or nameof(IdentityErrorDescriber.PasswordRequiresNonAlphanumeric)
+            or nameof(IdentityErrorDescriber.PasswordRequiresDigit)
+            or nameof(IdentityErrorDescriber.PasswordRequiresLower)
+            or nameof(IdentityErrorDescriber.PasswordRequiresUpper)
+            or nameof(IdentityErrorDescriber.PasswordRequiresUniqueChars) => "newPassword",
+
+        _ => string.Empty,
+    };
 }

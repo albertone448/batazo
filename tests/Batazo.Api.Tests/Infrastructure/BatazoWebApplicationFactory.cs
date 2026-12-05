@@ -57,7 +57,6 @@ public sealed class BatazoWebApplicationFactory : WebApplicationFactory<Program>
 
     public async Task ResetDatabaseAsync()
     {
-        TimeProvider.SetUtcNow(DefaultUtcNow);
         EmailSender.Clear();
 
         using var scope = Services.CreateScope();
