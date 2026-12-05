@@ -5,6 +5,7 @@ export type CurrentUser = {
   id: string;
   username: string;
   email: string;
+  isAdmin: boolean;
 };
 
 export const CURRENT_USER_QUERY_KEY = ['auth', 'me'] as const;

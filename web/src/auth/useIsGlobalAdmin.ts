@@ -1,4 +1,6 @@
-// Provisional hasta F1-14: todavía no existen los roles.
+import { useCurrentUser } from './useCurrentUser';
+
 export function useIsGlobalAdmin(): boolean {
-  return false;
+  const { data } = useCurrentUser();
+  return data?.isAdmin ?? false;
 }
