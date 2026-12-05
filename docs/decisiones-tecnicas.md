@@ -39,6 +39,7 @@ Cada entrada tiene el mismo formato: contexto, decisión, por qué y consecuenci
 | [DT-23](#dt-23) | Configuración de ASP.NET Core Identity | 6 nov 2026 |
 | [DT-24](#dt-24) | Registro de usuario y convención de formularios | 15 nov 2026 |
 | [DT-25](#dt-25) | Inicio, cierre de sesión y claves de Data Protection | 5 dic 2026 |
+| [DT-26](#dt-26) | Infraestructura de pruebas de integración | 5 dic 2026 |
 
 <a id="dt-01"></a>
 
@@ -736,6 +737,33 @@ web/                      (React, fuera de la solución .NET)
 
 [Volver arriba](#registro-de-decisiones-técnicas)
 
+<a id="dt-26"></a>
+
+### DT-26 · Infraestructura de pruebas de integración
+
+**Contexto.** Las reglas de negocio puras se prueban en `Batazo.Domain.Tests`, pero las piezas de seguridad y persistencia de la fase 1 (cookies 401/403, CSRF, política Admin, vencimiento de tokens de restablecimiento, límite de solicitudes y restricciones de PostgreSQL) solo pueden verificarse de verdad ejecutando la aplicación completa contra PostgreSQL real. Se decidió adelantar `F2-01` (`KAN-77`) antes del resto de la etapa 1 para que estas comprobaciones corran automáticamente en cada PR.
+
+**Decisión.**
+
+- **Proyecto `tests/Batazo.Api.Tests`** en `Batazo.slnx`, con `Microsoft.AspNetCore.Mvc.Testing` (`WebApplicationFactory<Program>`), `Testcontainers.PostgreSql` con la imagen `postgres:18` (la misma versión mayor que desarrollo y producción) y `Microsoft.Extensions.TimeProvider.Testing` (`FakeTimeProvider`).
+- **Un contenedor por colección (`ApiTestCollection`).** Se levanta PostgreSQL una vez y se aplican las migraciones al arrancar el host. Antes de cada prueba, `ResetDatabaseAsync` trunca con `RESTART IDENTITY CASCADE` todas las tablas del esquema `public` excepto `__EFMigrationsHistory` y `data_protection_keys`, y reinicia `FakeTimeProvider`.
+- **`Program.cs` declara `public partial class Program;`** para exponer el punto de entrada a `WebApplicationFactory<Program>`.
+- **Utilidades de autenticación (`AuthTestHelpers`)** para registrar, iniciar sesión y conservar cookies entre peticiones con `AllowAutoRedirect = false`.
+
+**Por qué.**
+
+- Probar contra PostgreSQL real detecta diferencias que SQLite o un proveedor en memoria ocultan (índices únicos, `timestamptz`, migraciones de Npgsql, `snake_case`).
+- Compartir el contenedor por colección y truncar tablas entre pruebas mantiene el aislamiento en milisegundos sin pagar el costo de crear un contenedor por cada prueba ni agregar una librería externa de limpieza.
+- Conservar `data_protection_keys` evita desincronizar el anillo de claves que Data Protection mantiene en memoria durante la vida del host de pruebas.
+- Al entrar en `Batazo.slnx`, la CI existente (`dotnet test`) ejecuta las pruebas de integración automáticamente en GitHub Actions, donde Docker ya viene disponible.
+
+**Consecuencias.**
+
+- Correr `dotnet test` localmente requiere que el demonio de Docker esté encendido.
+- Las pruebas de la colección `Api` corren de forma secuencial entre sí porque comparten el mismo contenedor PostgreSQL.
+
+[Volver arriba](#registro-de-decisiones-técnicas)
+
 ---
 
 <a id="english"></a>
@@ -775,6 +803,7 @@ Every entry follows the same format: context, decision, rationale and consequenc
 | [TD-23](#td-23) | ASP.NET Core Identity configuration | Nov 6, 2026 |
 | [TD-24](#td-24) | User sign-up and form conventions | Nov 15, 2026 |
 | [TD-25](#td-25) | Sign-in, sign-out and Data Protection keys | Dec 5, 2026 |
+| [TD-26](#td-26) | Integration test infrastructure | Dec 5, 2026 |
 
 <a id="td-01"></a>
 
@@ -1469,5 +1498,32 @@ web/                      (React, outside the .NET solution)
 - Keys in `data_protection_keys` are stored as XML without an extra encryption key at rest (Neon encrypts storage at rest and transport uses `SSL Mode=VerifyFull`).
 - `POST /api/auth/login` and `POST /api/auth/logout` remain without CSRF validation until F1-11 (`KAN-44`).
 - `CurrentUserResponse` will add `isAdmin` when the global admin role arrives in F1-14 (`KAN-47`).
+
+[Back to top](#registro-de-decisiones-técnicas)
+
+<a id="td-26"></a>
+
+### TD-26 · Integration test infrastructure
+
+**Context.** Pure business rules are tested in `Batazo.Domain.Tests`, but phase 1 security and persistence features (401/403 cookies, CSRF, Admin policy, password reset token expiration, rate limiting and PostgreSQL constraints) can only be verified reliably by running the full application against a real PostgreSQL database. `F2-01` (`KAN-77`) was brought forward ahead of the rest of stage 1 so these checks run automatically on every PR.
+
+**Decision.**
+
+- **New project `tests/Batazo.Api.Tests`** in `Batazo.slnx`, using `Microsoft.AspNetCore.Mvc.Testing` (`WebApplicationFactory<Program>`), `Testcontainers.PostgreSql` with `postgres:18` (matching local and production) and `Microsoft.Extensions.TimeProvider.Testing` (`FakeTimeProvider`).
+- **One container per xUnit collection (`ApiTestCollection`).** PostgreSQL starts once and migrations run on host startup. Before each test, `ResetDatabaseAsync` truncates all `public` tables except `__EFMigrationsHistory` and `data_protection_keys` with `RESTART IDENTITY CASCADE`, and resets `FakeTimeProvider`.
+- **`Program.cs` declares `public partial class Program;`** so `WebApplicationFactory<Program>` can reference the entry point.
+- **Auth test helpers (`AuthTestHelpers`)** to register, sign in and preserve cookies across requests with `AllowAutoRedirect = false`.
+
+**Rationale.**
+
+- Running against real PostgreSQL catches issues that SQLite or an in-memory provider hides (unique indexes, `timestamptz`, Npgsql migrations, `snake_case`).
+- Sharing one container per collection and truncating tables between tests gives fast isolation without starting a container per test or adding a third-party cleanup library.
+- Keeping `data_protection_keys` avoids invalidating the in-memory key ring cached by the test host.
+- Because the project is part of `Batazo.slnx`, the existing CI workflow (`dotnet test`) runs integration tests automatically on GitHub Actions, where Docker is preinstalled.
+
+**Consequences.**
+
+- Running `dotnet test` locally requires the Docker daemon to be running.
+- Tests in the `Api` collection run sequentially because they share the same PostgreSQL container.
 
 [Back to top](#registro-de-decisiones-técnicas)
