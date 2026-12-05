@@ -1,5 +1,6 @@
-import { Outlet, useNavigate } from 'react-router';
+import { Outlet } from 'react-router';
 import { useIsGlobalAdmin } from '../auth/useIsGlobalAdmin';
+import { useLogout } from '../auth/useLogout';
 import { useSessionStatus } from '../auth/useSessionStatus';
 import { Header } from '../components/Header';
 import styles from './AppLayout.module.css';
@@ -9,11 +10,12 @@ const MAIN_ID = 'contenido';
 export function AppLayout() {
   const sessionStatus = useSessionStatus();
   const isGlobalAdmin = useIsGlobalAdmin();
-  const navigate = useNavigate();
+  const logout = useLogout();
 
   function handleLogout() {
-    // Provisional hasta F1-10: todavía no hay sesión que cerrar en la API.
-    navigate('/login');
+    if (!logout.isPending) {
+      logout.mutate();
+    }
   }
 
   return (

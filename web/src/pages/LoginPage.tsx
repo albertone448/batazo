@@ -1,11 +1,13 @@
 import type { FormEvent } from 'react';
-import { Link } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { getErrorMessage } from '../api/errorMessages';
 import { getFieldErrors, type FieldErrors } from '../api/fieldErrors';
 import logoInverseUrl from '../assets/brand/batazo-logo-horizontal-inverse.svg';
 import logoUrl from '../assets/brand/batazo-logo-horizontal.svg';
 import { isValidEmail } from '../auth/accountRules';
+import { getSafeReturnPath } from '../auth/returnPath';
 import { useLogin, type LoginInput } from '../auth/useLogin';
+import { useSessionStatus } from '../auth/useSessionStatus';
 import { Alert } from '../components/Alert';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
@@ -35,9 +37,18 @@ function validate(values: LoginInput): FieldErrors {
 }
 
 export function LoginPage() {
+  const sessionStatus = useSessionStatus();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const returnPath = getSafeReturnPath(location.state);
+
   const login = useLogin();
   const { values, errors, field, validateAll, setServerErrors, formRef } =
     useFormValidation(INITIAL_VALUES, validate);
+
+  if (sessionStatus === 'authenticated') {
+    return <Navigate to={returnPath} replace />;
+  }
 
   const isFieldError =
     login.isError && Object.keys(getFieldErrors(login.error)).length > 0;
@@ -56,6 +67,7 @@ export function LoginPage() {
     }
 
     login.mutate(values, {
+      onSuccess: () => navigate(returnPath, { replace: true }),
       onError: (error) => setServerErrors(getFieldErrors(error)),
     });
   }
@@ -72,45 +84,41 @@ export function LoginPage() {
           Inicia sesión
         </h1>
 
-        {login.isSuccess ? (
-          // Provisional hasta F1-12: con la sesión real, redirigir a la ruta original o "/".
-          <Alert tone="success" title="Sesión iniciada">
-            Ya iniciaste sesión en tu cuenta.
-          </Alert>
-        ) : (
-          <form
-            ref={formRef}
-            noValidate
-            onSubmit={handleSubmit}
-            className={styles.form}
-          >
-            {formError && (
-              <Alert tone="danger" title={formError.title}>
-                {formError.description}
-              </Alert>
-            )}
+        <form
+          ref={formRef}
+          noValidate
+          onSubmit={handleSubmit}
+          className={styles.form}
+        >
+          {formError && (
+            <Alert tone="danger" title={formError.title}>
+              {formError.description}
+            </Alert>
+          )}
 
-            <TextField
-              label="Correo"
-              type="email"
-              autoComplete="email"
-              {...field('email')}
-            />
-            <TextField
-              label="Contraseña"
-              type="password"
-              autoComplete="current-password"
-              {...field('password')}
-            />
+          <TextField
+            label="Correo"
+            type="email"
+            autoComplete="email"
+            {...field('email')}
+          />
+          <TextField
+            label="Contraseña"
+            type="password"
+            autoComplete="current-password"
+            {...field('password')}
+          />
 
-            <Button type="submit" isLoading={login.isPending}>
-              Iniciar sesión
-            </Button>
-          </form>
-        )}
+          <Button type="submit" isLoading={login.isPending}>
+            Iniciar sesión
+          </Button>
+        </form>
 
         <p className={styles.footer}>
-          ¿No tienes cuenta? <Link to="/registro">Crea una</Link>
+          ¿No tienes cuenta?{' '}
+          <Link to="/registro" state={location.state}>
+            Crea una
+          </Link>
         </p>
       </Card>
     </div>
