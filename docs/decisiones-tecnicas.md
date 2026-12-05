@@ -43,6 +43,7 @@ Cada entrada tiene el mismo formato: contexto, decisión, por qué y consecuenci
 | [DT-27](#dt-27) | Protección CSRF con Antiforgery y encabezado | 5 dic 2026 |
 | [DT-28](#dt-28) | Rol de administrador global y política Admin | 5 dic 2026 |
 | [DT-29](#dt-29) | Envío de correos con MailKit y Mailpit | 5 dic 2026 |
+| [DT-30](#dt-30) | Restablecimiento de contraseña por enlace | 5 dic 2026 |
 
 <a id="dt-01"></a>
 
@@ -846,6 +847,33 @@ web/                      (React, fuera de la solución .NET)
 
 [Volver arriba](#registro-de-decisiones-técnicas)
 
+<a id="dt-30"></a>
+
+### DT-30 · Restablecimiento de contraseña por enlace
+
+**Contexto.** F1-16 permite restablecer la contraseña mediante un enlace enviado por correo con un token de Identity que vence en 30 minutos y sirve una sola vez, respondiendo igual exista o no el correo, manteniendo válida la contraseña actual hasta completar el cambio y cerrando las demás sesiones al completarlo.
+
+**Decisión.**
+
+- **Token de Identity de 30 minutos.** Se registra `AddDefaultTokenProviders()` y `DataProtectionTokenProviderOptions.TokenLifespan = TimeSpan.FromMinutes(30)`. El token se codifica con `WebEncoders.Base64UrlEncode` para viajar seguro en la URL.
+- **URL base desde configuración (`AppOptions.PublicBaseUrl`).** El enlace se construye con `App:PublicBaseUrl` (`ValidateOnStart`), nunca a partir del encabezado `Host` de la petición.
+- **Endpoints en `AuthController`:**
+  - `POST /api/auth/forgot-password`: siempre responde `204` exista o no la cuenta (y también si el envío SMTP falla, tras registrar el error sin datos sensibles).
+  - `POST /api/auth/reset-password`: valida el token y aplica `UserManager.ResetPasswordAsync`. Al completarlo, Identity rota el `SecurityStamp`, lo que invalida el token (un solo uso) y las cookies de otras sesiones.
+- **Validación inmediata de `SecurityStamp`.** `SecurityStampValidatorOptions.ValidationInterval = TimeSpan.Zero` para que las sesiones activas en otros dispositivos reciban `401` en su siguiente petición tras un restablecimiento.
+- **Frontend:** pantallas `/olvide-contrasena` y `/restablecer-contrasena`, enlazadas desde `/login`.
+
+**Por qué.**
+
+- Usar `App:PublicBaseUrl` impide ataques de *Host Header Injection* que podrían redirigir enlaces de restablecimiento a un dominio controlado por un atacante.
+- Por defecto, ASP.NET Core Identity solo revalida el `SecurityStamp` cada 30 minutos; bajar `ValidationInterval` a `TimeSpan.Zero` garantiza que el cierre de sesiones sea inmediato.
+
+**Consecuencias.**
+
+- Con `ValidationInterval = TimeSpan.Zero`, cada petición autenticada hace una consulta ligera a `asp_net_users` para verificar el `SecurityStamp`. En una app privada entre amigos este costo es despreciable frente a la garantía de seguridad inmediata.
+
+[Volver arriba](#registro-de-decisiones-técnicas)
+
 ---
 
 <a id="english"></a>
@@ -889,6 +917,7 @@ Every entry follows the same format: context, decision, rationale and consequenc
 | [TD-27](#td-27) | CSRF protection with Antiforgery and request header | Dec 5, 2026 |
 | [TD-28](#td-28) | Global administrator role and Admin policy | Dec 5, 2026 |
 | [TD-29](#td-29) | Email delivery with MailKit and Mailpit | Dec 5, 2026 |
+| [TD-30](#td-30) | Password reset by link | Dec 5, 2026 |
 
 <a id="td-01"></a>
 
@@ -1689,5 +1718,32 @@ web/                      (React, outside the .NET solution)
 
 - Integration tests replace `IEmailSender` with an in-memory `FakeEmailSender`.
 - When SMTP delivery fails, `SmtpEmailSender` logs the failure and rethrows so each use case can handle the error without leaking internal details to clients.
+
+[Back to top](#registro-de-decisiones-técnicas)
+
+<a id="td-30"></a>
+
+### TD-30 · Password reset by link
+
+**Context.** F1-16 lets users reset their password via an emailed Identity link that expires in 30 minutes and is single-use, returning the same response whether the email exists or not, keeping the current password valid until completion and closing all other sessions on completion.
+
+**Decision.**
+
+- **30-minute Identity token.** `AddDefaultTokenProviders()` is registered with `DataProtectionTokenProviderOptions.TokenLifespan = TimeSpan.FromMinutes(30)`. Tokens are Base64Url-encoded for query strings.
+- **Configured base URL (`AppOptions.PublicBaseUrl`).** Reset links are built from `App:PublicBaseUrl` (`ValidateOnStart`), never from the incoming `Host` header.
+- **Endpoints in `AuthController`:**
+  - `POST /api/auth/forgot-password`: always returns `204` whether the account exists or not (and even if SMTP delivery fails, after logging safely).
+  - `POST /api/auth/reset-password`: validates the token via `UserManager.ResetPasswordAsync`. On success, Identity rotates `SecurityStamp`, making the token single-use and invalidating existing session cookies.
+- **Immediate `SecurityStamp` validation.** `SecurityStampValidatorOptions.ValidationInterval = TimeSpan.Zero` so other active sessions get `401` on their very next request after a reset.
+- **Frontend:** `/olvide-contrasena` and `/restablecer-contrasena` pages linked from `/login`.
+
+**Rationale.**
+
+- Building links from `App:PublicBaseUrl` prevents Host Header Injection attacks.
+- Identity defaults to checking `SecurityStamp` every 30 minutes; setting `ValidationInterval` to `TimeSpan.Zero` guarantees immediate session revocation.
+
+**Consequences.**
+
+- Each authenticated request performs a lightweight `asp_net_users` lookup to validate the `SecurityStamp`, which is negligible for a private friends' app.
 
 [Back to top](#registro-de-decisiones-técnicas)

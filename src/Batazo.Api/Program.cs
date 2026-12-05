@@ -1,3 +1,4 @@
+using Batazo.Api.Configuration;
 using Batazo.Api.Security;
 using Batazo.Infrastructure;
 using Batazo.Infrastructure.Identity;
@@ -9,9 +10,26 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddOptions<AppOptions>()
+    .Bind(builder.Configuration.GetSection(AppOptions.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
 
-// SignInManager and the cookie are HTTP concerns, so they're registered here and not in Infrastructure.
-new IdentityBuilder(typeof(ApplicationUser), builder.Services).AddSignInManager();
+// Validate security stamp on every request so password resets immediately close other sessions.
+builder.Services.Configure<SecurityStampValidatorOptions>(options =>
+{
+    options.ValidationInterval = TimeSpan.Zero;
+});
+
+// SignInManager, token providers and the cookie are ASP.NET Core concerns, so they're registered here.
+new IdentityBuilder(typeof(ApplicationUser), builder.Services)
+    .AddSignInManager()
+    .AddDefaultTokenProviders();
+
+builder.Services.Configure<DataProtectionTokenProviderOptions>(options =>
+{
+    options.TokenLifespan = TimeSpan.FromMinutes(30);
+});
 
 builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme)
     .AddIdentityCookies();

@@ -30,6 +30,7 @@ services:
     profiles: ["app"]
     environment:
       ConnectionStrings__Batazo: "Host=db;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}"
+      App__PublicBaseUrl: "http://localhost:8080"
       Email__Host: "mailpit"
       Email__Port: "1025"
       Email__UseStartTls: "false"

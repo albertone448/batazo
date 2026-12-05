@@ -70,4 +70,10 @@ public sealed class SpanishIdentityErrorDescriber : IdentityErrorDescriber
         Code = nameof(PasswordMismatch),
         Description = "La contraseña actual no es correcta.",
     };
+
+    public override IdentityError InvalidToken() => new()
+    {
+        Code = nameof(InvalidToken),
+        Description = "El enlace para restablecer la contraseña no es válido o ya venció.",
+    };
 }
