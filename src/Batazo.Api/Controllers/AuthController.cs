@@ -1,12 +1,14 @@
 using System.Text;
 using Batazo.Api.Configuration;
 using Batazo.Api.Contracts.Auth;
+using Batazo.Api.Security;
 using Batazo.Domain.Notifications;
 using Batazo.Infrastructure.Identity;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Options;
 
@@ -29,6 +31,7 @@ public sealed class AuthController(
         return new CsrfTokenResponse(tokens.RequestToken!);
     }
     [HttpPost("register")]
+    [EnableRateLimiting(RateLimitPolicies.AuthRegister)]
     public async Task<IActionResult> Register(RegisterRequest request)
     {
         var user = new ApplicationUser
@@ -55,6 +58,7 @@ public sealed class AuthController(
     }
 
     [HttpPost("login")]
+    [EnableRateLimiting(RateLimitPolicies.AuthLogin)]
     public async Task<IActionResult> Login(LoginRequest request)
     {
         var user = await userManager.FindByEmailAsync(request.Email);
@@ -111,6 +115,7 @@ public sealed class AuthController(
     }
 
     [HttpPost("forgot-password")]
+    [EnableRateLimiting(RateLimitPolicies.AuthPasswordReset)]
     public async Task<IActionResult> ForgotPassword(
         ForgotPasswordRequest request,
         CancellationToken cancellationToken)
@@ -159,6 +164,7 @@ public sealed class AuthController(
     }
 
     [HttpPost("reset-password")]
+    [EnableRateLimiting(RateLimitPolicies.AuthPasswordReset)]
     public async Task<IActionResult> ResetPassword(ResetPasswordRequest request)
     {
         var user = await userManager.FindByEmailAsync(request.Email);
