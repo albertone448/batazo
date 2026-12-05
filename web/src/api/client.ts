@@ -1,3 +1,7 @@
+import { getCsrfToken } from './csrf';
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'TRACE']);
+
 export type ProblemDetails = {
   type?: string;
   title?: string;
@@ -42,9 +46,14 @@ export class ApiError extends Error {
 }
 
 async function request(path: string, init?: RequestInit): Promise<Response> {
+  const method = (init?.method ?? 'GET').toUpperCase();
   const headers = new Headers(init?.headers);
   if (init?.body !== undefined && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
+  }
+
+  if (!SAFE_METHODS.has(method) && !headers.has('X-CSRF-TOKEN')) {
+    headers.set('X-CSRF-TOKEN', await getCsrfToken());
   }
 
   const response = await fetch(path, { ...init, headers });

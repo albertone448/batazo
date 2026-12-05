@@ -40,6 +40,7 @@ Cada entrada tiene el mismo formato: contexto, decisión, por qué y consecuenci
 | [DT-24](#dt-24) | Registro de usuario y convención de formularios | 15 nov 2026 |
 | [DT-25](#dt-25) | Inicio, cierre de sesión y claves de Data Protection | 5 dic 2026 |
 | [DT-26](#dt-26) | Infraestructura de pruebas de integración | 5 dic 2026 |
+| [DT-27](#dt-27) | Protección CSRF con Antiforgery y encabezado | 5 dic 2026 |
 
 <a id="dt-01"></a>
 
@@ -764,6 +765,32 @@ web/                      (React, fuera de la solución .NET)
 
 [Volver arriba](#registro-de-decisiones-técnicas)
 
+<a id="dt-27"></a>
+
+### DT-27 · Protección CSRF con Antiforgery y encabezado
+
+**Contexto.** La autenticación usa cookies enviadas automáticamente por el navegador (`SameSite=Lax`). F1-11 exige protección antifalsificación en todas las peticiones que modifican datos (incluido `POST /api/auth/register`) enviando el token en un encabezado HTTP.
+
+**Decisión.**
+
+- **ASP.NET Core Antiforgery en el servidor.** `AddAntiforgery` configura el encabezado `X-CSRF-TOKEN` y la cookie interna `HttpOnly`, `SameSite=Lax`, `Secure` siempre fuera de desarrollo.
+- **Validación global por defecto.** Se registra `ValidateAntiforgeryFilter` como filtro global en `AddControllers` (en lugar de `AutoValidateAntiforgeryTokenAttribute`, que depende de servicios de MVC Views que `AddControllers` no registra). Cualquier método distinto de `GET`, `HEAD`, `OPTIONS` o `TRACE` requiere un token válido; si falta o es inválido, responde `400` en ProblemDetails con `code: "auth.invalid-csrf"` y `traceId`. Respeta `[IgnoreAntiforgeryToken]` para endpoints internos futuros.
+- **Entrega del token por endpoint.** `GET /api/auth/csrf` (con `Cache-Control: no-store`) llama a `IAntiforgery.GetAndStoreTokens(HttpContext)` y devuelve `{ "token": "..." }`. No se usa una cookie legible desde JavaScript (`XSRF-TOKEN`).
+- **Cliente HTTP en el frontend.** `web/src/api/csrf.ts` guarda el token en memoria (fusionando solicitudes simultáneas) y `apiFetch` / `apiFetchNoContent` lo inyectan automáticamente en `X-CSRF-TOKEN` en toda petición que modifica datos. Al iniciar sesión, registrarse o cerrar sesión se llama a `clearCsrfToken()` para renovar el token, porque ASP.NET Core vincula cada token antiforgery a la identidad actual del usuario.
+
+**Por qué.**
+
+- El filtro global evita olvidar `[ValidateAntiForgeryToken]` en controladores nuevos.
+- Entregar el token mediante `GET /api/auth/csrf` y guardarlo en memoria mantiene `HttpOnly` en la cookie de antiforgery y evita leer `document.cookie`.
+- Renovar el token al cambiar de identidad evita rechazos 400 tras el registro o el inicio de sesión cuando el cliente envía su primera mutación autenticada.
+
+**Consecuencias.**
+
+- Las herramientas externas (`curl`, pruebas de integración) deben pedir primero `GET /api/auth/csrf` con cookie jar y enviar el encabezado `X-CSRF-TOKEN` en cada `POST`/`PUT`/`PATCH`/`DELETE`.
+- Las claves de Data Protection en PostgreSQL ([DT-25](#dt-25)) garantizan que los tokens antiforgery sigan siendo válidos tras un reinicio o despliegue.
+
+[Volver arriba](#registro-de-decisiones-técnicas)
+
 ---
 
 <a id="english"></a>
@@ -804,6 +831,7 @@ Every entry follows the same format: context, decision, rationale and consequenc
 | [TD-24](#td-24) | User sign-up and form conventions | Nov 15, 2026 |
 | [TD-25](#td-25) | Sign-in, sign-out and Data Protection keys | Dec 5, 2026 |
 | [TD-26](#td-26) | Integration test infrastructure | Dec 5, 2026 |
+| [TD-27](#td-27) | CSRF protection with Antiforgery and request header | Dec 5, 2026 |
 
 <a id="td-01"></a>
 
@@ -1525,5 +1553,31 @@ web/                      (React, outside the .NET solution)
 
 - Running `dotnet test` locally requires the Docker daemon to be running.
 - Tests in the `Api` collection run sequentially because they share the same PostgreSQL container.
+
+[Back to top](#registro-de-decisiones-técnicas)
+
+<a id="td-27"></a>
+
+### TD-27 · CSRF protection with Antiforgery and request header
+
+**Context.** Authentication relies on browser-managed cookies (`SameSite=Lax`). F1-11 requires antiforgery validation on every state-changing request (including `POST /api/auth/register`) with the token sent in an HTTP header.
+
+**Decision.**
+
+- **ASP.NET Core Antiforgery on the server.** `AddAntiforgery` configures the `X-CSRF-TOKEN` header and an `HttpOnly`, `SameSite=Lax` cookie with `Secure` always enabled outside development.
+- **Global validation by default.** `ValidateAntiforgeryFilter` is added as a global controller filter (instead of `AutoValidateAntiforgeryTokenAttribute`, which depends on MVC ViewFeatures services not registered by `AddControllers`). Any method other than `GET`, `HEAD`, `OPTIONS` or `TRACE` requires a valid token; missing or invalid tokens return `400` ProblemDetails with `code: "auth.invalid-csrf"` and `traceId`. It honors `[IgnoreAntiforgeryToken]` for future internal endpoints.
+- **Token delivery endpoint.** `GET /api/auth/csrf` (with `Cache-Control: no-store`) calls `IAntiforgery.GetAndStoreTokens(HttpContext)` and returns `{ "token": "..." }`. No JavaScript-readable `XSRF-TOKEN` cookie is used.
+- **Frontend HTTP client.** `web/src/api/csrf.ts` caches the token in memory (coalescing concurrent fetches) and `apiFetch` / `apiFetchNoContent` automatically attach `X-CSRF-TOKEN` to state-changing requests. Sign-up, sign-in and sign-out call `clearCsrfToken()` because ASP.NET Core binds antiforgery tokens to the current user identity.
+
+**Rationale.**
+
+- A global filter ensures new controllers cannot accidentally omit CSRF validation.
+- Delivering the token via `GET /api/auth/csrf` and storing it in memory keeps the antiforgery cookie `HttpOnly` and avoids parsing `document.cookie`.
+- Clearing the cached token on identity transitions prevents 400 errors on the first authenticated mutation after sign-in or sign-up.
+
+**Consequences.**
+
+- External clients (`curl`, integration tests) must fetch `GET /api/auth/csrf` with cookies enabled and send `X-CSRF-TOKEN` on mutating requests.
+- Persisting Data Protection keys in PostgreSQL ([TD-25](#td-25)) ensures antiforgery tokens remain valid across restarts and deploys.
 
 [Back to top](#registro-de-decisiones-técnicas)

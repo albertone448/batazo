@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { apiFetchNoContent } from '../api/client';
+import { clearCsrfToken } from '../api/csrf';
 
 export type RegisterInput = {
   email: string;
@@ -15,5 +16,8 @@ export function useRegister() {
         method: 'POST',
         body: JSON.stringify(input),
       }),
+    onSuccess: () => {
+      clearCsrfToken();
+    },
   });
 }
