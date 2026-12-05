@@ -96,6 +96,20 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.KnownProxies.Clear();
 });
 
+if (!builder.Environment.IsDevelopment())
+{
+    builder.Services.AddHsts(options =>
+    {
+        options.MaxAge = TimeSpan.FromDays(365);
+        options.IncludeSubDomains = false;
+    });
+
+    builder.Services.AddHttpsRedirection(options =>
+    {
+        options.HttpsPort = 443;
+    });
+}
+
 var app = builder.Build();
 
 await app.Services.ApplyMigrationsAsync();
@@ -115,7 +129,16 @@ app.UseStatusCodePages();
 
 app.UseForwardedHeaders();
 
-app.UseHttpsRedirection();
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+    // Render's internal health check hits /health over plain HTTP without X-Forwarded-Proto.
+    app.UseWhen(
+        context => !context.Request.Path.StartsWithSegments("/health"),
+        branch => branch.UseHttpsRedirection());
+}
+
+app.UseSecurityHeaders();
 
 app.UseStaticFiles();
 
