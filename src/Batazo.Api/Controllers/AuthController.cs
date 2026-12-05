@@ -1,5 +1,6 @@
 using Batazo.Api.Contracts.Auth;
 using Batazo.Infrastructure.Identity;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 
@@ -37,6 +38,58 @@ public sealed class AuthController(
         return NoContent();
     }
 
+    [HttpPost("login")]
+    public async Task<IActionResult> Login(LoginRequest request)
+    {
+        var user = await userManager.FindByEmailAsync(request.Email);
+        if (user is null)
+        {
+            return InvalidCredentials();
+        }
+
+        var result = await signInManager.PasswordSignInAsync(
+            user, request.Password, isPersistent: true, lockoutOnFailure: true);
+
+        if (result.Succeeded)
+        {
+            return NoContent();
+        }
+
+        if (result.IsLockedOut)
+        {
+            return Problem(
+                statusCode: StatusCodes.Status429TooManyRequests,
+                detail: "Demasiados intentos fallidos. Inténtalo de nuevo en unos minutos.");
+        }
+
+        return InvalidCredentials();
+    }
+
+    // No [Authorize]: signing out without a session is already the desired state,
+    // and a 401 here would read as "your session ended" in the frontend.
+    [HttpPost("logout")]
+    public async Task<IActionResult> Logout()
+    {
+        await signInManager.SignOutAsync();
+        return NoContent();
+    }
+
+    [Authorize]
+    [HttpGet("me")]
+    public async Task<ActionResult<CurrentUserResponse>> Me()
+    {
+        var user = await userManager.GetUserAsync(User);
+
+        // A valid cookie can outlive its user (deleted account).
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        // Registration always sets both, so they are never null here.
+        return new CurrentUserResponse(user.Id, user.UserName!, user.Email!);
+    }
+
     // Identity reports errors by code, not by field. Unknown codes go under the
     // empty key, which the form shows as a general error.
     private static string FieldFor(string errorCode) => errorCode switch
@@ -57,4 +110,12 @@ public sealed class AuthController(
 
         _ => string.Empty,
     };
+
+    // Same answer whether the email doesn't exist or the password is wrong,
+    // so the response doesn't reveal which accounts exist.
+    private IActionResult InvalidCredentials()
+    {
+        ModelState.AddModelError(string.Empty, "Correo o contraseña incorrectos.");
+        return ValidationProblem(ModelState);
+    }
 }

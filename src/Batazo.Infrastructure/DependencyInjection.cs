@@ -1,6 +1,7 @@
 using Batazo.Domain.Users;
 using Batazo.Infrastructure.Identity;
 using Batazo.Infrastructure.Persistence;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -25,6 +26,12 @@ public static class DependencyInjection
             options.UseNpgsql(connectionStrings.Batazo)
                 .UseSnakeCaseNamingConvention();
         });
+
+        // Keys live in the database so sessions, antiforgery tokens and reset links
+        // survive restarts and deploys. A fixed name keeps them valid if the app path changes.
+        services.AddDataProtection()
+            .SetApplicationName("Batazo")
+            .PersistKeysToDbContext<BatazoDbContext>();
 
         services.AddIdentityCore<ApplicationUser>(options =>
             {

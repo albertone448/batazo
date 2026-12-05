@@ -38,6 +38,7 @@ Cada entrada tiene el mismo formato: contexto, decisión, por qué y consecuenci
 | [DT-22](#dt-22) | Componentes base de la interfaz | 6 nov 2026 |
 | [DT-23](#dt-23) | Configuración de ASP.NET Core Identity | 6 nov 2026 |
 | [DT-24](#dt-24) | Registro de usuario y convención de formularios | 15 nov 2026 |
+| [DT-25](#dt-25) | Inicio, cierre de sesión y claves de Data Protection | 5 dic 2026 |
 
 <a id="dt-01"></a>
 
@@ -704,6 +705,37 @@ web/                      (React, fuera de la solución .NET)
 
 [Volver arriba](#registro-de-decisiones-técnicas)
 
+<a id="dt-25"></a>
+
+### DT-25 · Inicio, cierre de sesión y claves de Data Protection
+
+**Contexto.** F1-09 dejó configurada la cookie de Identity, pero todavía faltaba iniciar y cerrar sesión, consultar el usuario actual, evitar que la cookie redirija a `/Account/Login` en una API y guardar las claves de Data Protection fuera del contenedor efímero de Render para que las sesiones, los tokens antiforgery y los enlaces de restablecimiento sobrevivan a reinicios y despliegues.
+
+**Decisión.**
+
+- **Claves de Data Protection en PostgreSQL.** `BatazoDbContext` implementa `IDataProtectionKeyContext` (`data_protection_keys`, migración `AddDataProtectionKeys`). En `AddInfrastructure` se registra `AddDataProtection().SetApplicationName("Batazo").PersistKeysToDbContext<BatazoDbContext>()`.
+- **Respuestas 401 y 403 en lugar de redirección.** En `ConfigureApplicationCookie`, se modifican `options.Events.OnRedirectToLogin` (401) y `options.Events.OnRedirectToAccessDenied` (403) sin reemplazar `options.Events`, para conservar `OnValidatePrincipal` de Identity.
+- **Endpoints en `AuthController`:**
+  - `POST /api/auth/login` (`LoginRequest { email, password }`): busca por correo y usa `PasswordSignInAsync(..., isPersistent: true, lockoutOnFailure: true)`. Si tiene éxito devuelve **204**; si la cuenta está bloqueada devuelve **429** en ProblemDetails; si el correo no existe o la contraseña no coincide devuelve **400** con un único mensaje genérico bajo la clave vacía (`"Correo o contraseña incorrectos."`).
+  - `POST /api/auth/logout`: sin `[Authorize]`, llama a `SignOutAsync()` y devuelve **204**.
+  - `GET /api/auth/me`: con `[Authorize]`, devuelve `CurrentUserResponse(id, username, email)`, o **401** si la cookie corresponde a un usuario eliminado.
+- **Pantalla `/login`:** reutiliza `useFormValidation`, `accountRules.ts` y los componentes base. Muestra un aviso provisional al iniciar sesión hasta F1-12, cuando la sesión real del frontend redirija a la ruta original o a `/`.
+
+**Por qué.**
+
+- El disco de un contenedor en Render es efímero. Guardar las claves en PostgreSQL con `SetApplicationName("Batazo")` evita que cada despliegue invalide todas las sesiones activas y los tokens emitidos.
+- En una SPA, una redirección 302 hacia `/Account/Login` devolvería HTML con 200 al seguir el redirect en `fetch`. Responder 401 y 403 cumple [DT-16](#dt-16) y permite al frontend decidir la navegación.
+- Devolver el mismo mensaje genérico ante correo inexistente o contraseña incorrecta evita enumerar cuentas en el inicio de sesión.
+- Dejar `logout` sin `[Authorize]` hace idempotente cerrar sesión: si la cookie ya expiró, el estado final es el deseado y no se muestra un error falso de "tu sesión terminó".
+
+**Consecuencias.**
+
+- Las claves en `data_protection_keys` se almacenan en XML sin cifrado adicional en reposo (PostgreSQL en Neon ya cifra el almacenamiento y el transporte con `SSL Mode=VerifyFull`).
+- `POST /api/auth/login` y `POST /api/auth/logout` quedan sin protección CSRF hasta F1-11 (`KAN-44`).
+- `CurrentUserResponse` se ampliará con `isAdmin` cuando llegue el rol de administrador global en F1-14 (`KAN-47`).
+
+[Volver arriba](#registro-de-decisiones-técnicas)
+
 ---
 
 <a id="english"></a>
@@ -742,6 +774,7 @@ Every entry follows the same format: context, decision, rationale and consequenc
 | [TD-22](#td-22) | Base UI components | Nov 6, 2026 |
 | [TD-23](#td-23) | ASP.NET Core Identity configuration | Nov 6, 2026 |
 | [TD-24](#td-24) | User sign-up and form conventions | Nov 15, 2026 |
+| [TD-25](#td-25) | Sign-in, sign-out and Data Protection keys | Dec 5, 2026 |
 
 <a id="td-01"></a>
 
@@ -1405,5 +1438,36 @@ web/                      (React, outside the .NET solution)
 - **Rules in two places.** Changing the email format, the username rule or the password policy requires changing both the API and `accountRules.ts`.
 - **CSRF.** The sign-up POST has no antiforgery token until F1-11. With SameSite Lax, the risk in the meantime is low.
 - `UsernameValidator` became public so the API can know its error code.
+
+[Back to top](#registro-de-decisiones-técnicas)
+
+<a id="td-25"></a>
+
+### TD-25 · Sign-in, sign-out and Data Protection keys
+
+**Context.** F1-09 configured Identity's cookie, but the app still lacked sign-in, sign-out, a current-user endpoint, API-friendly 401/403 cookie responses instead of redirects to `/Account/Login`, and persistent Data Protection keys outside Render's ephemeral container filesystem so sessions, antiforgery tokens and password reset links survive restarts and deploys.
+
+**Decision.**
+
+- **Data Protection keys in PostgreSQL.** `BatazoDbContext` implements `IDataProtectionKeyContext` (`data_protection_keys`, migration `AddDataProtectionKeys`). `AddInfrastructure` registers `AddDataProtection().SetApplicationName("Batazo").PersistKeysToDbContext<BatazoDbContext>()`.
+- **401 and 403 instead of redirects.** Inside `ConfigureApplicationCookie`, `options.Events.OnRedirectToLogin` (401) and `options.Events.OnRedirectToAccessDenied` (403) are updated in place without replacing `options.Events`, preserving Identity's `OnValidatePrincipal`.
+- **Endpoints in `AuthController`:**
+  - `POST /api/auth/login` (`LoginRequest { email, password }`): looks up by email and calls `PasswordSignInAsync(..., isPersistent: true, lockoutOnFailure: true)`. Returns **204** on success, **429** ProblemDetails when locked out, and **400** with a single generic message under the empty key (`"Correo o contraseña incorrectos."`) when the email does not exist or the password is wrong.
+  - `POST /api/auth/logout`: no `[Authorize]`, calls `SignOutAsync()` and returns **204**.
+  - `GET /api/auth/me`: `[Authorize]`, returns `CurrentUserResponse(id, username, email)`, or **401** if a valid cookie outlives a deleted user.
+- **`/login` page:** reuses `useFormValidation`, `accountRules.ts` and the base components. Shows a stopgap success alert until F1-12 wires real session state and redirects to the original route or `/`.
+
+**Rationale.**
+
+- Container disks on Render are ephemeral. Persisting keys in PostgreSQL with a fixed application name keeps active sessions and issued tokens valid across restarts and deploys.
+- In a SPA, a 302 redirect to `/Account/Login` causes `fetch` to follow it and receive HTML with 200. Returning 401 and 403 matches [TD-16](#td-16) and lets the frontend handle navigation.
+- Returning the same generic error for a missing email or wrong password avoids account enumeration at sign-in.
+- Leaving `logout` without `[Authorize]` makes signing out idempotent: if the session already expired, the user is already in the desired state.
+
+**Consequences.**
+
+- Keys in `data_protection_keys` are stored as XML without an extra encryption key at rest (Neon encrypts storage at rest and transport uses `SSL Mode=VerifyFull`).
+- `POST /api/auth/login` and `POST /api/auth/logout` remain without CSRF validation until F1-11 (`KAN-44`).
+- `CurrentUserResponse` will add `isAdmin` when the global admin role arrives in F1-14 (`KAN-47`).
 
 [Back to top](#registro-de-decisiones-técnicas)
