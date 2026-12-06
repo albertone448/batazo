@@ -17,3 +17,8 @@
   border-bottom: 1px solid var(--color-border);
   padding-bottom: var(--space-3);
 }
+
+.tabs [aria-selected='true'] {
+  background: var(--color-selected-bg);
+  border-color: var(--color-selected-indicator);
+}
