@@ -1,11 +1,13 @@
 using System.Security.Claims;
 using Batazo.Api.Contracts.Pools;
 using Batazo.Api.Errors;
+using Batazo.Api.Security;
 using Batazo.Domain.Competitions;
 using Batazo.Domain.Pools;
 using Batazo.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 namespace Batazo.Api.Controllers;
@@ -104,6 +106,52 @@ public sealed class PoolsController(
         }
 
         return PoolErrors.InviteCodeGenerationFailed.ToProblemResult(HttpContext);
+    }
+
+    [HttpPost("join")]
+    [EnableRateLimiting(RateLimitPolicies.PoolJoin)]
+    public async Task<IActionResult> Join(
+        JoinPoolRequest request,
+        CancellationToken cancellationToken)
+    {
+        var normalizedCode = new string((request.InviteCode ?? string.Empty).Where(char.IsDigit).ToArray());
+        if (!InviteCodeGenerator.IsValid(normalizedCode))
+        {
+            return PoolErrors.InvalidInviteCode.ToProblemResult(HttpContext);
+        }
+
+        var pool = await db.Pools
+            .AsNoTracking()
+            .Where(p => p.InviteCode == normalizedCode)
+            .Select(p => new { p.Id, p.Name })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (pool is null)
+        {
+            return PoolErrors.InvalidInviteCode.ToProblemResult(HttpContext);
+        }
+
+        var userId = GetCurrentUserId();
+        var alreadyMember = await db.PoolMembers
+            .AsNoTracking()
+            .AnyAsync(pm => pm.PoolId == pool.Id && pm.UserId == userId, cancellationToken);
+
+        if (alreadyMember)
+        {
+            return Ok(new JoinPoolResponse(pool.Id, pool.Name, AlreadyMember: true));
+        }
+
+        db.PoolMembers.Add(new PoolMember(pool.Id, userId, timeProvider.GetUtcNow()));
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return Ok(new JoinPoolResponse(pool.Id, pool.Name, AlreadyMember: false));
+        }
+        catch (DbUpdateException ex) when (PostgresErrorHelper.IsUniqueViolation(ex))
+        {
+            return Ok(new JoinPoolResponse(pool.Id, pool.Name, AlreadyMember: true));
+        }
     }
 
     private Guid GetCurrentUserId() =>
