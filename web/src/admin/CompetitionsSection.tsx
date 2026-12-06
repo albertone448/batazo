@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router';
 import { ApiError } from '../api/client';
 import { getErrorMessage } from '../api/errorMessages';
 import { getFieldErrors, type FieldErrors } from '../api/fieldErrors';
@@ -270,6 +271,7 @@ function InlineTeamCreator({ isBusy, onCreateAndAdd }: InlineTeamCreatorProps) {
 }
 
 export function CompetitionsSection() {
+  const navigate = useNavigate();
   const {
     data: competitions,
     isPending,
@@ -336,6 +338,16 @@ export function CompetitionsSection() {
                     </span>
                   </div>
                   <div className={styles.actions}>
+                    <Button
+                      variant="secondary"
+                      onClick={() =>
+                        void navigate(
+                          `/administracion/competiciones/${comp.id}`,
+                        )
+                      }
+                    >
+                      Partidos
+                    </Button>
                     <Button
                       variant="secondary"
                       onClick={() => setSelectedId(comp.id)}

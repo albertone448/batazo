@@ -1,5 +1,6 @@
 import { createBrowserRouter } from 'react-router';
 import { AppLayout } from '../layouts/AppLayout';
+import { AdminCompetitionMatchesPage } from '../pages/AdminCompetitionMatchesPage';
 import { AdminPage } from '../pages/AdminPage';
 import { ForgotPasswordPage } from '../pages/ForgotPasswordPage';
 import { HomePage } from '../pages/HomePage';
@@ -27,7 +28,13 @@ export const router = createBrowserRouter([
               { path: '/perfil', element: <ProfilePage /> },
               {
                 element: <AdminRoute />,
-                children: [{ path: '/administracion', element: <AdminPage /> }],
+                children: [
+                  { path: '/administracion', element: <AdminPage /> },
+                  {
+                    path: '/administracion/competiciones/:competitionId',
+                    element: <AdminCompetitionMatchesPage />,
+                  },
+                ],
               },
             ],
           },
