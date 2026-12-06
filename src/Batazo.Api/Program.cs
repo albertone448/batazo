@@ -78,6 +78,7 @@ builder.Services.AddBatazoRateLimiting();
 builder.Services.AddControllers(options =>
 {
     options.Filters.Add<ValidateAntiforgeryFilter>();
+    options.Filters.Add<PoolAccessFilter>();
     options.ModelMetadataDetailsProviders.Add(new SystemTextJsonValidationMetadataProvider());
     options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true;
     options.ModelBindingMessageProvider.SetMissingRequestBodyRequiredValueAccessor(
