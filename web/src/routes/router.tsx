@@ -4,6 +4,7 @@ import { AdminCompetitionMatchesPage } from '../pages/AdminCompetitionMatchesPag
 import { AdminPage } from '../pages/AdminPage';
 import { ForgotPasswordPage } from '../pages/ForgotPasswordPage';
 import { HomePage } from '../pages/HomePage';
+import { JoinPoolPage } from '../pages/JoinPoolPage';
 import { LoginPage } from '../pages/LoginPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import { ProfilePage } from '../pages/ProfilePage';
@@ -25,6 +26,8 @@ export const router = createBrowserRouter([
             element: <ProtectedRoute />,
             children: [
               { path: '/', element: <HomePage /> },
+              { path: '/unirse', element: <JoinPoolPage /> },
+              { path: '/unirse/:code', element: <JoinPoolPage /> },
               { path: '/perfil', element: <ProfilePage /> },
               {
                 element: <AdminRoute />,

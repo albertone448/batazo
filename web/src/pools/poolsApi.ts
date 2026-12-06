@@ -34,6 +34,12 @@ export type CreatePoolPayload = {
   outcomePoints: number;
 };
 
+export type JoinPoolResult = {
+  poolId: string;
+  poolName: string;
+  alreadyMember: boolean;
+};
+
 export function useActiveCompetitions() {
   return useQuery({
     queryKey: ['competitions', 'active'],
@@ -49,6 +55,20 @@ export function useCreatePool() {
       apiFetch<PoolDetail>('/api/pools', {
         method: 'POST',
         body: JSON.stringify(payload),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['pools'] });
+    },
+  });
+}
+
+export function useJoinPool() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (inviteCode: string) =>
+      apiFetch<JoinPoolResult>('/api/pools/join', {
+        method: 'POST',
+        body: JSON.stringify({ inviteCode }),
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['pools'] });
