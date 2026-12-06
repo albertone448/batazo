@@ -1,0 +1,57 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { apiFetch } from '../api/client';
+
+export type ActiveCompetitionOption = {
+  id: string;
+  name: string;
+  season: string;
+};
+
+export type ScoringRules = {
+  exactPoints: number;
+  differencePoints: number;
+  outcomePoints: number;
+};
+
+export type PoolDetail = {
+  id: string;
+  name: string;
+  competitionId: string;
+  competitionName: string;
+  competitionSeason: string;
+  isAdmin: boolean;
+  inviteCode: string | null;
+  memberCount: number;
+  scoringRules: ScoringRules;
+  createdAt: string;
+};
+
+export type CreatePoolPayload = {
+  name: string;
+  competitionId: string;
+  exactPoints: number;
+  differencePoints: number;
+  outcomePoints: number;
+};
+
+export function useActiveCompetitions() {
+  return useQuery({
+    queryKey: ['competitions', 'active'],
+    queryFn: () =>
+      apiFetch<ActiveCompetitionOption[]>('/api/competitions/active'),
+  });
+}
+
+export function useCreatePool() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: CreatePoolPayload) =>
+      apiFetch<PoolDetail>('/api/pools', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['pools'] });
+    },
+  });
+}

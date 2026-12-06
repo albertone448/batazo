@@ -1,0 +1,20 @@
+using System.ComponentModel.DataAnnotations;
+using Batazo.Domain.Pools;
+
+namespace Batazo.Api.Contracts.Pools;
+
+public sealed record CreatePoolRequest
+{
+    [Required(ErrorMessage = "El nombre de la quiniela es obligatorio.")]
+    [StringLength(Pool.NameMaxLength, ErrorMessage = "El nombre de la quiniela no puede tener más de 100 caracteres.")]
+    public string Name { get; init; } = string.Empty;
+
+    [Required(ErrorMessage = "La competición es obligatoria.")]
+    public Guid CompetitionId { get; init; }
+
+    public int ExactPoints { get; init; } = ScoringRules.DefaultExactPoints;
+
+    public int DifferencePoints { get; init; } = ScoringRules.DefaultDifferencePoints;
+
+    public int OutcomePoints { get; init; } = ScoringRules.DefaultOutcomePoints;
+}
