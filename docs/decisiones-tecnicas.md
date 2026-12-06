@@ -49,6 +49,7 @@ Cada entrada tiene el mismo formato: contexto, decisión, por qué y consecuenci
 | [DT-33](#dt-33) | Patrón Result/DomainError y modelo de competiciones | 5 dic 2026 |
 | [DT-34](#dt-34) | Esquema de competiciones, concurrencia con xmin y retiro de pings | 5 dic 2026 |
 | [DT-35](#dt-35) | Modelo de quinielas, códigos CSPRNG y detección de violaciones únicas | 6 dic 2026 |
+| [DT-36](#dt-36) | Autorización global por recurso en quinielas (`PoolAccessFilter`) | 6 dic 2026 |
 
 <a id="dt-01"></a>
 
@@ -1015,6 +1016,32 @@ web/                      (React, fuera de la solución .NET)
 
 [Volver arriba](#registro-de-decisiones-técnicas)
 
+<a id="dt-36"></a>
+
+### DT-36 · Autorización global por recurso en quinielas (`PoolAccessFilter`)
+
+**Contexto.** F1-28 es la frontera de seguridad principal contra IDOR/BOLA: ningún endpoint de quiniela debe poder olvidar comprobar que el usuario autenticado es miembro de la quiniela concreta, un no miembro debe recibir `404` sin filtrar si la quiniela existe, y ser administrador global (`Roles.Admin`) no implica acceso a quinielas ajenas.
+
+**Decisión.**
+
+- **Filtro global fail-closed (`PoolAccessFilter : IAsyncActionFilter`):** registrado globalmente en `AddControllers` junto a `ValidateAntiforgeryFilter`.
+- **Detección automática por parámetro de ruta `{poolId}`:** en cualquier acción cuya ruta incluya `{poolId}`, el filtro ejecuta una única consulta proyectada verificando existencia de la quiniela y membresía del usuario actual.
+  - Si no existe o el usuario no es miembro (incluso si tiene `Roles.Admin`), corta la petición con `404 Not Found` (`code: "pool.not-found"`).
+  - Si la acción o controlador lleva `[RequirePoolAdmin]` y `pool.AdminUserId != currentUserId`, responde `403 Forbidden` (`code: "pool.not-admin"`).
+  - Si pasa, adjunta `PoolAccessContext` (`PoolId`, `CompetitionId`, `AdminUserId`, `CurrentUserId`, `IsPoolAdmin`) en `HttpContext.Items` accesible vía `HttpContext.GetPoolAccess()`.
+
+**Por qué.**
+
+- Al ser un filtro global activado por `{poolId}`, un desarrollador no puede olvidar proteger un endpoint nuevo de quiniela.
+- Devolver `404` indistinguible para quinielas inexistentes y quinielas donde el usuario no es miembro evita enumeración de recursos (OWASP API1:2023 BOLA).
+- Separar completamente `Roles.Admin` de `Pool.AdminUserId` garantiza el principio de mínimo privilegio.
+
+**Consecuencias.**
+
+- Todos los endpoints ligados a una quiniela concreta deben nombrar su parámetro de ruta `{poolId:guid}`.
+
+[Volver arriba](#registro-de-decisiones-técnicas)
+
 ---
 
 <a id="english"></a>
@@ -1064,6 +1091,7 @@ Every entry follows the same format: context, decision, rationale and consequenc
 | [TD-33](#td-33) | Result/DomainError pattern and competitions domain model | Dec 5, 2026 |
 | [TD-34](#td-34) | Competitions schema, xmin optimistic concurrency and pings removal | Dec 5, 2026 |
 | [TD-35](#td-35) | Pools model, CSPRNG invite codes and unique violation helper | Dec 6, 2026 |
+| [TD-36](#td-36) | Global per-pool resource authorization (`PoolAccessFilter`) | Dec 6, 2026 |
 
 <a id="td-01"></a>
 
@@ -2019,5 +2047,30 @@ web/                      (React, outside the .NET solution)
 **Consequences.**
 
 - Kicking or leaving a pool deletes `PoolMember` (and the user's predictions in that pool) and inserts the audit entry inside one transaction.
+
+[Back to top](#registro-de-decisiones-técnicas)
+
+<a id="td-36"></a>
+
+### TD-36 · Global per-pool resource authorization (`PoolAccessFilter`)
+
+**Context.** F1-28 is the primary BOLA/IDOR security boundary: no pool endpoint may ever forget to check membership on the target pool, non-members must receive `404` without leaking pool existence, and the global admin role (`Roles.Admin`) must not grant access to private pools.
+
+**Decision.**
+
+- **Global fail-closed filter (`PoolAccessFilter : IAsyncActionFilter`):** registered globally in `AddControllers` alongside `ValidateAntiforgeryFilter`.
+- **Automatic `{poolId}` enforcement:** on any action whose route contains `{poolId}`, the filter runs a single projected query verifying pool existence and current user membership:
+  - Non-members and non-existent pools (including global admins who are not members) receive `404 Not Found` (`code: "pool.not-found"`).
+  - Actions decorated with `[RequirePoolAdmin]` return `403 Forbidden` (`code: "pool.not-admin"`) when `AdminUserId != CurrentUserId`.
+  - Authorized requests receive `PoolAccessContext` via `HttpContext.GetPoolAccess()`.
+
+**Rationale.**
+
+- Enforcing membership globally by route parameter eliminates the risk of forgetting an authorization attribute on future pool endpoints.
+- Returning `404` prevents pool ID enumeration (OWASP API1:2023 BOLA).
+
+**Consequences.**
+
+- All pool-scoped routes must use the `{poolId:guid}` route parameter name.
 
 [Back to top](#registro-de-decisiones-técnicas)
