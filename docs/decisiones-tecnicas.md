@@ -47,6 +47,7 @@ Cada entrada tiene el mismo formato: contexto, decisión, por qué y consecuenci
 | [DT-31](#dt-31) | Limitación de solicitudes por IP | 5 dic 2026 |
 | [DT-32](#dt-32) | Encabezados de seguridad HTTP, HSTS y CSP | 5 dic 2026 |
 | [DT-33](#dt-33) | Patrón Result/DomainError y modelo de competiciones | 5 dic 2026 |
+| [DT-34](#dt-34) | Esquema de competiciones, concurrencia con xmin y retiro de pings | 5 dic 2026 |
 
 <a id="dt-01"></a>
 
@@ -961,6 +962,35 @@ web/                      (React, fuera de la solución .NET)
 
 [Volver arriba](#registro-de-decisiones-técnicas)
 
+<a id="dt-34"></a>
+
+### DT-34 · Esquema de competiciones, concurrencia con `xmin` y retiro de `pings`
+
+**Contexto.** F1-20 persiste el modelo de equipos, competiciones, jornadas y partidos en PostgreSQL con integridad garantizada por la base de datos, concurrencia optimista en partidos y eliminación del ejemplo temporal `pings` de la fase 0.
+
+**Decisión.**
+
+- **Configuraciones separadas (`IEntityTypeConfiguration<T>`):** `TeamConfiguration`, `CompetitionConfiguration`, `CompetitionTeamConfiguration`, `MatchdayConfiguration` y `MatchConfiguration` en `Batazo.Infrastructure/Persistence/Configurations/`.
+- **Integridad en PostgreSQL:**
+  - `competition_teams`: clave compuesta `(competition_id, team_id)` e índice único `(competition_id, team_code)` para garantizar códigos únicos por competición a nivel de base.
+  - `matchdays`: índice único `(competition_id, "order")`.
+  - `matches`: índice `(competition_id, kickoff_at)`, restricciones `CHECK` (`home_team_id <> away_team_id` y goles no negativos) y `DeleteBehavior.Restrict` para evitar borrados en cascada accidentales de equipos o competiciones con partidos.
+  - Índices únicos parciales `(external_provider, external_id) WHERE external_provider IS NOT NULL AND external_id IS NOT NULL` en `teams`, `competitions` y `matches`.
+- **Concurrencia optimista con `xmin`:** `Match.Version` (`uint`) se configura con `IsRowVersion()`, que Npgsql mapea a la columna de sistema `xmin` de PostgreSQL sin agregar columnas adicionales ni lógica manual de incremento.
+- **Eliminación del ejemplo de fase 0:** se eliminan `PingRecord`, `PingRecordConfiguration`, `PingsController`, sus DTO y la tabla `ping_records` mediante la migración `AddCompetitionsAndRemovePingRecords`.
+
+**Por qué.**
+
+- `xmin` lo mantiene PostgreSQL automáticamente en cada `UPDATE` y permite detectar ediciones concurrentes con `DbUpdateConcurrencyException`.
+- Los índices únicos parciales permiten múltiples entidades manuales con `external_id = NULL` sin perder unicidad para las importadas desde proveedores externos en fase 3.
+
+**Consecuencias.**
+
+- Al editar `Team.Code` en el catálogo global (`KAN-54`), la aplicación debe sincronizar `competition_teams.team_code` en la misma transacción; si genera conflicto en alguna competición, PostgreSQL lo impide.
+- La migración `AddCompetitionsAndRemovePingRecords` ejecuta `DROP TABLE ping_records` al arrancar en Neon.
+
+[Volver arriba](#registro-de-decisiones-técnicas)
+
 ---
 
 <a id="english"></a>
@@ -1008,6 +1038,7 @@ Every entry follows the same format: context, decision, rationale and consequenc
 | [TD-31](#td-31) | Per-IP rate limiting | Dec 5, 2026 |
 | [TD-32](#td-32) | HTTP security headers, HSTS and CSP | Dec 5, 2026 |
 | [TD-33](#td-33) | Result/DomainError pattern and competitions domain model | Dec 5, 2026 |
+| [TD-34](#td-34) | Competitions schema, xmin optimistic concurrency and pings removal | Dec 5, 2026 |
 
 <a id="td-01"></a>
 
@@ -1915,5 +1946,30 @@ web/                      (React, outside the .NET solution)
 **Consequences.**
 
 - Input shape validation remains on DTOs ([TD-17](#td-17)); domain invariants and state transitions live in `Batazo.Domain` and are unit-tested without a database in `Batazo.Domain.Tests`.
+
+[Back to top](#registro-de-decisiones-técnicas)
+
+<a id="td-34"></a>
+
+### TD-34 · Competitions schema, `xmin` optimistic concurrency and `pings` removal
+
+**Context.** F1-20 persists teams, competitions, matchdays and matches in PostgreSQL with database-enforced integrity, optimistic concurrency on matches, and removal of the temporary phase 0 `pings` example.
+
+**Decision.**
+
+- **Dedicated `IEntityTypeConfiguration<T>` classes** in `Batazo.Infrastructure/Persistence/Configurations/`.
+- **PostgreSQL constraints and indexes:** unique `(competition_id, team_code)` on `competition_teams`, unique `(competition_id, "order")` on `matchdays`, `(competition_id, kickoff_at)` and `CHECK` constraints (distinct teams, non-negative scores) on `matches`, `DeleteBehavior.Restrict` on match FKs, and partial unique indexes on `(external_provider, external_id)` where both are non-null.
+- **Optimistic concurrency via `xmin`:** `Match.Version` (`uint`) uses `IsRowVersion()`, mapped by Npgsql to PostgreSQL's built-in `xmin` system column.
+- **Phase 0 cleanup:** `PingRecord`, `PingRecordConfiguration`, `PingsController`, its DTOs and the `ping_records` table are removed in migration `AddCompetitionsAndRemovePingRecords`.
+
+**Rationale.**
+
+- PostgreSQL updates `xmin` atomically on every row modification, giving zero-overhead optimistic concurrency via `DbUpdateConcurrencyException`.
+- Partial unique indexes allow unlimited manual records with null external IDs while enforcing uniqueness for external providers in phase 3.
+
+**Consequences.**
+
+- Updating `Team.Code` in the global catalog (`KAN-54`) must sync `competition_teams.team_code` in the same transaction.
+- Migration `AddCompetitionsAndRemovePingRecords` drops `ping_records` on startup in Neon.
 
 [Back to top](#registro-de-decisiones-técnicas)
