@@ -1,4 +1,11 @@
-// Provisional: la administración llega con las tareas de equipos y partidos.
+import { TeamsSection } from '../admin/TeamsSection';
+import styles from './AdminPage.module.css';
+
 export function AdminPage() {
-  return <h1>Administración</h1>;
+  return (
+    <div className={styles.page}>
+      <h1 className={styles.heading}>Administración</h1>
+      <TeamsSection />
+    </div>
+  );
 }
