@@ -22,29 +22,273 @@ namespace Batazo.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.Entity("Batazo.Domain.Diagnostics.PingRecord", b =>
+            modelBuilder.Entity("Batazo.Domain.Competitions.Competition", b =>
                 {
-                    b.Property<int>("Id")
+                    b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
+                        .HasColumnType("uuid")
                         .HasColumnName("id");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
-                    b.Property<string>("Message")
+                    b.Property<string>("ExternalId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("external_id");
+
+                    b.Property<string>("ExternalProvider")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("external_provider");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_archived");
+
+                    b.Property<string>("Name")
                         .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)")
-                        .HasColumnName("message");
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Season")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("season");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("source");
 
                     b.HasKey("Id")
-                        .HasName("pk_ping_records");
+                        .HasName("pk_competitions");
 
-                    b.ToTable("ping_records", (string)null);
+                    b.HasIndex("ExternalProvider", "ExternalId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_competitions_external_provider_external_id")
+                        .HasFilter("external_provider IS NOT NULL AND external_id IS NOT NULL");
+
+                    b.ToTable("competitions", (string)null);
+                });
+
+            modelBuilder.Entity("Batazo.Domain.Competitions.CompetitionTeam", b =>
+                {
+                    b.Property<Guid>("CompetitionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("competition_id");
+
+                    b.Property<Guid>("TeamId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("team_id");
+
+                    b.Property<string>("TeamCode")
+                        .IsRequired()
+                        .HasMaxLength(5)
+                        .HasColumnType("character varying(5)")
+                        .HasColumnName("team_code");
+
+                    b.HasKey("CompetitionId", "TeamId")
+                        .HasName("pk_competition_teams");
+
+                    b.HasIndex("TeamId")
+                        .HasDatabaseName("ix_competition_teams_team_id");
+
+                    b.HasIndex("CompetitionId", "TeamCode")
+                        .IsUnique()
+                        .HasDatabaseName("ix_competition_teams_competition_id_team_code");
+
+                    b.ToTable("competition_teams", (string)null);
+                });
+
+            modelBuilder.Entity("Batazo.Domain.Competitions.Match", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int?>("AwayScore")
+                        .HasColumnType("integer")
+                        .HasColumnName("away_score");
+
+                    b.Property<Guid>("AwayTeamId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("away_team_id");
+
+                    b.Property<Guid>("CompetitionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("competition_id");
+
+                    b.Property<string>("ExternalId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("external_id");
+
+                    b.Property<string>("ExternalProvider")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("external_provider");
+
+                    b.Property<bool>("HasStarted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("has_started");
+
+                    b.Property<int?>("HomeScore")
+                        .HasColumnType("integer")
+                        .HasColumnName("home_score");
+
+                    b.Property<Guid>("HomeTeamId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("home_team_id");
+
+                    b.Property<bool>("IsManualOverride")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_manual_override");
+
+                    b.Property<DateTimeOffset>("KickoffAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("kickoff_at");
+
+                    b.Property<Guid>("MatchdayId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("matchday_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_matches");
+
+                    b.HasIndex("AwayTeamId")
+                        .HasDatabaseName("ix_matches_away_team_id");
+
+                    b.HasIndex("HomeTeamId")
+                        .HasDatabaseName("ix_matches_home_team_id");
+
+                    b.HasIndex("MatchdayId")
+                        .HasDatabaseName("ix_matches_matchday_id");
+
+                    b.HasIndex("CompetitionId", "KickoffAt")
+                        .HasDatabaseName("ix_matches_competition_id_kickoff_at");
+
+                    b.HasIndex("ExternalProvider", "ExternalId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_matches_external_provider_external_id")
+                        .HasFilter("external_provider IS NOT NULL AND external_id IS NOT NULL");
+
+                    b.ToTable("matches", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_matches_distinct_teams", "home_team_id <> away_team_id");
+
+                            t.HasCheckConstraint("ck_matches_non_negative_scores", "(home_score IS NULL OR home_score >= 0) AND (away_score IS NULL OR away_score >= 0)");
+                        });
+                });
+
+            modelBuilder.Entity("Batazo.Domain.Competitions.Matchday", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CompetitionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("competition_id");
+
+                    b.Property<bool>("IsSpecial")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_special");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("name");
+
+                    b.Property<int?>("Number")
+                        .HasColumnType("integer")
+                        .HasColumnName("number");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("integer")
+                        .HasColumnName("order");
+
+                    b.HasKey("Id")
+                        .HasName("pk_matchdays");
+
+                    b.HasIndex("CompetitionId", "Order")
+                        .IsUnique()
+                        .HasDatabaseName("ix_matchdays_competition_id_order");
+
+                    b.ToTable("matchdays", (string)null);
+                });
+
+            modelBuilder.Entity("Batazo.Domain.Competitions.Team", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(5)
+                        .HasColumnType("character varying(5)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("Color")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)")
+                        .HasColumnName("color");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("ExternalId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("external_id");
+
+                    b.Property<string>("ExternalProvider")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("external_provider");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_archived");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_teams");
+
+                    b.HasIndex("ExternalProvider", "ExternalId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_teams_external_provider_external_id")
+                        .HasFilter("external_provider IS NOT NULL AND external_id IS NOT NULL");
+
+                    b.ToTable("teams", (string)null);
                 });
 
             modelBuilder.Entity("Batazo.Infrastructure.Identity.ApplicationUser", b =>
@@ -314,6 +558,66 @@ namespace Batazo.Infrastructure.Persistence.Migrations
                     b.ToTable("asp_net_user_tokens", (string)null);
                 });
 
+            modelBuilder.Entity("Batazo.Domain.Competitions.CompetitionTeam", b =>
+                {
+                    b.HasOne("Batazo.Domain.Competitions.Competition", null)
+                        .WithMany("Teams")
+                        .HasForeignKey("CompetitionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_competition_teams_competitions_competition_id");
+
+                    b.HasOne("Batazo.Domain.Competitions.Team", "Team")
+                        .WithMany()
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_competition_teams_teams_team_id");
+
+                    b.Navigation("Team");
+                });
+
+            modelBuilder.Entity("Batazo.Domain.Competitions.Match", b =>
+                {
+                    b.HasOne("Batazo.Domain.Competitions.Team", null)
+                        .WithMany()
+                        .HasForeignKey("AwayTeamId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_matches_teams_away_team_id");
+
+                    b.HasOne("Batazo.Domain.Competitions.Competition", null)
+                        .WithMany()
+                        .HasForeignKey("CompetitionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_matches_competitions_competition_id");
+
+                    b.HasOne("Batazo.Domain.Competitions.Team", null)
+                        .WithMany()
+                        .HasForeignKey("HomeTeamId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_matches_teams_home_team_id");
+
+                    b.HasOne("Batazo.Domain.Competitions.Matchday", null)
+                        .WithMany()
+                        .HasForeignKey("MatchdayId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_matches_matchdays_matchday_id");
+                });
+
+            modelBuilder.Entity("Batazo.Domain.Competitions.Matchday", b =>
+                {
+                    b.HasOne("Batazo.Domain.Competitions.Competition", null)
+                        .WithMany("Matchdays")
+                        .HasForeignKey("CompetitionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_matchdays_competitions_competition_id");
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole<System.Guid>", null)
@@ -369,6 +673,13 @@ namespace Batazo.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_asp_net_user_tokens_asp_net_users_user_id");
+                });
+
+            modelBuilder.Entity("Batazo.Domain.Competitions.Competition", b =>
+                {
+                    b.Navigation("Matchdays");
+
+                    b.Navigation("Teams");
                 });
 #pragma warning restore 612, 618
         }

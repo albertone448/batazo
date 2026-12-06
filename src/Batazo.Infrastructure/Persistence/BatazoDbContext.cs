@@ -1,4 +1,4 @@
-using Batazo.Domain.Diagnostics;
+using Batazo.Domain.Competitions;
 using Batazo.Infrastructure.Identity;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
@@ -10,9 +10,17 @@ namespace Batazo.Infrastructure.Persistence;
 public class BatazoDbContext(DbContextOptions<BatazoDbContext> options)
     : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>(options), IDataProtectionKeyContext
 {
-    public DbSet<PingRecord> PingRecords => Set<PingRecord>();
-
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+
+    public DbSet<Team> Teams => Set<Team>();
+
+    public DbSet<Competition> Competitions => Set<Competition>();
+
+    public DbSet<CompetitionTeam> CompetitionTeams => Set<CompetitionTeam>();
+
+    public DbSet<Matchday> Matchdays => Set<Matchday>();
+
+    public DbSet<Match> Matches => Set<Match>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
