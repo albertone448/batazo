@@ -46,6 +46,7 @@ Cada entrada tiene el mismo formato: contexto, decisión, por qué y consecuenci
 | [DT-30](#dt-30) | Restablecimiento de contraseña por enlace | 5 dic 2026 |
 | [DT-31](#dt-31) | Limitación de solicitudes por IP | 5 dic 2026 |
 | [DT-32](#dt-32) | Encabezados de seguridad HTTP, HSTS y CSP | 5 dic 2026 |
+| [DT-33](#dt-33) | Patrón Result/DomainError y modelo de competiciones | 5 dic 2026 |
 
 <a id="dt-01"></a>
 
@@ -932,6 +933,34 @@ web/                      (React, fuera de la solución .NET)
 
 [Volver arriba](#registro-de-decisiones-técnicas)
 
+<a id="dt-33"></a>
+
+### DT-33 · Patrón Result/DomainError y modelo de competiciones
+
+**Contexto.** F1-19 introduce las primeras reglas de negocio ricas del proyecto (equipos, competiciones, jornadas ordenadas, invariantes y transiciones de partidos). Hacía falta definir cómo informa el dominio sus errores de negocio sin usar excepciones como flujo normal ni añadir librerías externas, y cómo se traducen una sola vez a ProblemDetails ([DT-16](#dt-16)).
+
+**Decisión.**
+
+- **Patrón `Result` / `Result<T>` y `DomainError` propios en `Batazo.Domain/Common/`.** Cada error lleva `Code` estable en inglés (`module.reason`), `Message` en español y `DomainErrorType` (`Validation` -> 400, `Forbidden` -> 403, `NotFound` -> 404, `Conflict` -> 409). Sin FluentResults ni ErrorOr.
+- **Catálogo por módulo.** `CompetitionErrors` centraliza los códigos y mensajes del módulo de competiciones.
+- **Conversión única a ProblemDetails.** `DomainErrorExtensions.ToProblemResult(HttpContext)` en `Batazo.Api/Errors/` construye la respuesta `application/problem+json` con `status`, `detail`, `code` y `traceId`.
+- **Modelo de dominio puro (`Batazo.Domain/Competitions/`):**
+  - `Team`: código de 2 a 5 caracteres alfanuméricos ASCII en mayúsculas y color `#RRGGBB`.
+  - `Competition`: secuencia única de `Matchday` (numeradas o especiales), colección `CompetitionTeam` con `TeamCode` denormalizado para que PostgreSQL garantice unicidad por competición.
+  - `Match`: bandera inmutable `HasStarted` (un partido que ya inició nunca reabre edición de equipos ni borrado aunque se reprograme), transiciones explícitas y `uint Version` para concurrencia optimista.
+  - `MatchdaySelector`: función pura reutilizable en administración (etapa 2) y quinielas (etapa 3).
+
+**Por qué.**
+
+- Un `Result` propio de ~50 líneas evita dependencias externas, hace explícitos los fallos en las firmas de los métodos y evita lanzar excepciones para casos esperados.
+- Centralizar `ToProblemResult` garantiza que todos los controladores cumplan [DT-16](#dt-16) de la misma forma.
+
+**Consecuencias.**
+
+- Las reglas de validación de formato de entrada siguen en los DTO ([DT-17](#dt-17)); las invariantes y transiciones de estado viven en el dominio y se prueban sin base de datos en `Batazo.Domain.Tests`.
+
+[Volver arriba](#registro-de-decisiones-técnicas)
+
 ---
 
 <a id="english"></a>
@@ -978,6 +1007,7 @@ Every entry follows the same format: context, decision, rationale and consequenc
 | [TD-30](#td-30) | Password reset by link | Dec 5, 2026 |
 | [TD-31](#td-31) | Per-IP rate limiting | Dec 5, 2026 |
 | [TD-32](#td-32) | HTTP security headers, HSTS and CSP | Dec 5, 2026 |
+| [TD-33](#td-33) | Result/DomainError pattern and competitions domain model | Dec 5, 2026 |
 
 <a id="td-01"></a>
 
@@ -1861,5 +1891,29 @@ web/                      (React, outside the .NET solution)
 **Consequences.**
 
 - Any future external asset origin (such as a CDN) will require explicitly updating `SecurityHeadersMiddleware`.
+
+[Back to top](#registro-de-decisiones-técnicas)
+
+<a id="td-33"></a>
+
+### TD-33 · Result/DomainError pattern and competitions domain model
+
+**Context.** F1-19 introduces the first rich domain rules in the project (teams, competitions, ordered matchdays, match invariants and state transitions). A clear pattern was needed for returning business errors without using exceptions for normal control flow or adding third-party libraries, mapped once to ProblemDetails ([TD-16](#td-16)).
+
+**Decision.**
+
+- **Custom `Result` / `Result<T>` and `DomainError` in `Batazo.Domain/Common/`.** Each error has a stable English `Code` (`module.reason`), Spanish `Message` and `DomainErrorType` (`Validation` -> 400, `Forbidden` -> 403, `NotFound` -> 404, `Conflict` -> 409). No external result library.
+- **Per-module catalog.** `CompetitionErrors` centralizes error codes and messages for competitions.
+- **Single ProblemDetails mapper.** `DomainErrorExtensions.ToProblemResult(HttpContext)` in `Batazo.Api/Errors/` emits `application/problem+json` with `status`, `detail`, `code` and `traceId`.
+- **Pure domain model (`Batazo.Domain/Competitions/`):** `Team`, `Competition`, `CompetitionTeam` (with denormalized `TeamCode` for DB-enforced per-competition uniqueness), `Matchday`, `Match` (monotonic `HasStarted` flag and `uint Version` for optimistic concurrency), and `MatchdaySelector` (reusable in stages 2 and 3).
+
+**Rationale.**
+
+- A small in-house `Result` type (~50 lines) avoids third-party dependencies, makes failure paths explicit in method signatures and keeps exceptions for truly unexpected errors.
+- Centralizing `ToProblemResult` guarantees uniform [TD-16](#td-16) compliance across controllers.
+
+**Consequences.**
+
+- Input shape validation remains on DTOs ([TD-17](#td-17)); domain invariants and state transitions live in `Batazo.Domain` and are unit-tested without a database in `Batazo.Domain.Tests`.
 
 [Back to top](#registro-de-decisiones-técnicas)
