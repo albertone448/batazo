@@ -21,3 +21,8 @@ public sealed record PoolDetailResponse(
     int MemberCount,
     ScoringRulesResponse ScoringRules,
     DateTimeOffset CreatedAt);
+
+public sealed record JoinPoolResponse(
+    Guid PoolId,
+    string PoolName,
+    bool AlreadyMember);

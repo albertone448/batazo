@@ -18,3 +18,9 @@ public sealed record CreatePoolRequest
 
     public int OutcomePoints { get; init; } = ScoringRules.DefaultOutcomePoints;
 }
+
+public sealed record JoinPoolRequest
+{
+    [Required(ErrorMessage = "El código de invitación es obligatorio.")]
+    public string InviteCode { get; init; } = string.Empty;
+}
