@@ -291,6 +291,123 @@ namespace Batazo.Infrastructure.Persistence.Migrations
                     b.ToTable("teams", (string)null);
                 });
 
+            modelBuilder.Entity("Batazo.Domain.Pools.Pool", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AdminUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("admin_user_id");
+
+                    b.Property<Guid>("CompetitionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("competition_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("InviteCode")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("invite_code");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pools");
+
+                    b.HasIndex("AdminUserId")
+                        .HasDatabaseName("ix_pools_admin_user_id");
+
+                    b.HasIndex("CompetitionId")
+                        .HasDatabaseName("ix_pools_competition_id");
+
+                    b.HasIndex("InviteCode")
+                        .IsUnique()
+                        .HasDatabaseName("ix_pools_invite_code");
+
+                    b.ToTable("pools", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_pools_scoring_rules", "outcome_points >= 0 AND difference_points >= outcome_points AND exact_points >= difference_points");
+                        });
+                });
+
+            modelBuilder.Entity("Batazo.Domain.Pools.PoolMember", b =>
+                {
+                    b.Property<Guid>("PoolId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pool_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<DateTimeOffset>("JoinedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("joined_at");
+
+                    b.HasKey("PoolId", "UserId")
+                        .HasName("pk_pool_members");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_pool_members_user_id");
+
+                    b.ToTable("pool_members", (string)null);
+                });
+
+            modelBuilder.Entity("Batazo.Domain.Pools.PoolMembershipAudit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("action");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<Guid>("PerformedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("performed_by_user_id");
+
+                    b.Property<Guid>("PoolId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pool_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pool_membership_audits");
+
+                    b.HasIndex("PerformedByUserId")
+                        .HasDatabaseName("ix_pool_membership_audits_performed_by_user_id");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_pool_membership_audits_user_id");
+
+                    b.HasIndex("PoolId", "OccurredAt")
+                        .HasDatabaseName("ix_pool_membership_audits_pool_id_occurred_at");
+
+                    b.ToTable("pool_membership_audits", (string)null);
+                });
+
             modelBuilder.Entity("Batazo.Infrastructure.Identity.ApplicationUser", b =>
                 {
                     b.Property<Guid>("Id")
@@ -616,6 +733,94 @@ namespace Batazo.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_matchdays_competitions_competition_id");
+                });
+
+            modelBuilder.Entity("Batazo.Domain.Pools.Pool", b =>
+                {
+                    b.HasOne("Batazo.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("AdminUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_pools_asp_net_users_admin_user_id");
+
+                    b.HasOne("Batazo.Domain.Competitions.Competition", null)
+                        .WithMany()
+                        .HasForeignKey("CompetitionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_pools_competitions_competition_id");
+
+                    b.OwnsOne("Batazo.Domain.Pools.ScoringRules", "ScoringRules", b1 =>
+                        {
+                            b1.Property<Guid>("PoolId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<int>("DifferencePoints")
+                                .HasColumnType("integer")
+                                .HasColumnName("difference_points");
+
+                            b1.Property<int>("ExactPoints")
+                                .HasColumnType("integer")
+                                .HasColumnName("exact_points");
+
+                            b1.Property<int>("OutcomePoints")
+                                .HasColumnType("integer")
+                                .HasColumnName("outcome_points");
+
+                            b1.HasKey("PoolId");
+
+                            b1.ToTable("pools");
+
+                            b1.WithOwner()
+                                .HasForeignKey("PoolId")
+                                .HasConstraintName("fk_pools_pools_id");
+                        });
+
+                    b.Navigation("ScoringRules")
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Batazo.Domain.Pools.PoolMember", b =>
+                {
+                    b.HasOne("Batazo.Domain.Pools.Pool", null)
+                        .WithMany()
+                        .HasForeignKey("PoolId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pool_members_pools_pool_id");
+
+                    b.HasOne("Batazo.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pool_members_asp_net_users_user_id");
+                });
+
+            modelBuilder.Entity("Batazo.Domain.Pools.PoolMembershipAudit", b =>
+                {
+                    b.HasOne("Batazo.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("PerformedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_pool_membership_audits_asp_net_users_performed_by_user_id");
+
+                    b.HasOne("Batazo.Domain.Pools.Pool", null)
+                        .WithMany()
+                        .HasForeignKey("PoolId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pool_membership_audits_pools_pool_id");
+
+                    b.HasOne("Batazo.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_pool_membership_audits_asp_net_users_user_id");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
