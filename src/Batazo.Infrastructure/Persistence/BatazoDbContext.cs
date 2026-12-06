@@ -1,4 +1,5 @@
 using Batazo.Domain.Competitions;
+using Batazo.Domain.Pools;
 using Batazo.Infrastructure.Identity;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
@@ -21,6 +22,12 @@ public class BatazoDbContext(DbContextOptions<BatazoDbContext> options)
     public DbSet<Matchday> Matchdays => Set<Matchday>();
 
     public DbSet<Match> Matches => Set<Match>();
+
+    public DbSet<Pool> Pools => Set<Pool>();
+
+    public DbSet<PoolMember> PoolMembers => Set<PoolMember>();
+
+    public DbSet<PoolMembershipAudit> PoolMembershipAudits => Set<PoolMembershipAudit>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

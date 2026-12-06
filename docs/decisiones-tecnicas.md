@@ -48,6 +48,7 @@ Cada entrada tiene el mismo formato: contexto, decisión, por qué y consecuenci
 | [DT-32](#dt-32) | Encabezados de seguridad HTTP, HSTS y CSP | 5 dic 2026 |
 | [DT-33](#dt-33) | Patrón Result/DomainError y modelo de competiciones | 5 dic 2026 |
 | [DT-34](#dt-34) | Esquema de competiciones, concurrencia con xmin y retiro de pings | 5 dic 2026 |
+| [DT-35](#dt-35) | Modelo de quinielas, códigos CSPRNG y detección de violaciones únicas | 6 dic 2026 |
 
 <a id="dt-01"></a>
 
@@ -991,6 +992,29 @@ web/                      (React, fuera de la solución .NET)
 
 [Volver arriba](#registro-de-decisiones-técnicas)
 
+<a id="dt-35"></a>
+
+### DT-35 · Modelo de quinielas, códigos CSPRNG y detección de violaciones únicas
+
+**Contexto.** F1-25 modela las quinielas privadas, sus reglas de puntaje fijas, sus miembros y la bitácora de salidas/expulsiones. Además, tanto la generación de códigos de invitación como las uniones y predicciones concurrentes requieren detectar conflictos de unicidad de PostgreSQL (`23505`) sin devolver `500`.
+
+**Decisión.**
+
+- **Entidades en `Batazo.Domain/Pools/`:** `Pool` (con `ScoringRules` como objeto de valor propio, por defecto 5-3-1 e inmutable tras crear la quiniela), `PoolMember` (clave compuesta `(pool_id, user_id)`), `PoolMembershipAudit` (registra `Left` o `Removed`, quién ejecutó la acción y cuándo) e `InviteCodeGenerator` (8 dígitos aleatorios generados con `RandomNumberGenerator.GetInt32`).
+- **Persistencia en PostgreSQL (`AddPoolsAndMemberships`):** tablas `pools` (con restricción `CHECK` para `exact_points >= difference_points >= outcome_points >= 0` e índice único sobre `invite_code`), `pool_members` y `pool_membership_audits`.
+- **Utilidad común `PostgresErrorHelper.IsUniqueViolation`:** inspecciona `DbUpdateException.InnerException` buscando `PostgresException` con `SqlState == "23505"` (y nombre de restricción opcional) para reintentar códigos de invitación o responder de forma idempotente/controlada ante envíos simultáneos.
+
+**Por qué.**
+
+- `RandomNumberGenerator` evita códigos predecibles y el índice único en `invite_code` garantiza ausencia de colisiones.
+- Centralizar la detección de `23505` en `PostgresErrorHelper` resuelve de forma uniforme las condiciones de carrera en creación de quinielas, uniones simultáneas y envío concurrente de predicciones.
+
+**Consecuencias.**
+
+- Al expulsar o salir de una quiniela, la aplicación borra `PoolMember` (y las predicciones del usuario en esa quiniela) y registra la fila de auditoría en la misma transacción.
+
+[Volver arriba](#registro-de-decisiones-técnicas)
+
 ---
 
 <a id="english"></a>
@@ -1039,6 +1063,7 @@ Every entry follows the same format: context, decision, rationale and consequenc
 | [TD-32](#td-32) | HTTP security headers, HSTS and CSP | Dec 5, 2026 |
 | [TD-33](#td-33) | Result/DomainError pattern and competitions domain model | Dec 5, 2026 |
 | [TD-34](#td-34) | Competitions schema, xmin optimistic concurrency and pings removal | Dec 5, 2026 |
+| [TD-35](#td-35) | Pools model, CSPRNG invite codes and unique violation helper | Dec 6, 2026 |
 
 <a id="td-01"></a>
 
@@ -1971,5 +1996,28 @@ web/                      (React, outside the .NET solution)
 
 - Updating `Team.Code` in the global catalog (`KAN-54`) must sync `competition_teams.team_code` in the same transaction.
 - Migration `AddCompetitionsAndRemovePingRecords` drops `ping_records` on startup in Neon.
+
+[Back to top](#registro-de-decisiones-técnicas)
+
+<a id="td-35"></a>
+
+### TD-35 · Pools model, CSPRNG invite codes and unique violation helper
+
+**Context.** F1-25 models private pools, fixed scoring rules, memberships and leave/removal audits. In addition, invite code generation, concurrent joins and concurrent prediction submits need clean PostgreSQL unique-violation (`23505`) handling instead of returning `500`.
+
+**Decision.**
+
+- **Domain types in `Batazo.Domain/Pools/`:** `Pool` (with owned value object `ScoringRules`, defaulting to 5-3-1 and immutable after creation), `PoolMember` (composite PK `(pool_id, user_id)`), `PoolMembershipAudit` (`Left`/`Removed`, actor, timestamp) and `InviteCodeGenerator` (8-digit codes via `RandomNumberGenerator.GetInt32`).
+- **PostgreSQL schema (`AddPoolsAndMemberships`):** `pools` (with `CHECK` constraint `exact_points >= difference_points >= outcome_points >= 0` and unique index on `invite_code`), `pool_members` and `pool_membership_audits`.
+- **Shared helper `PostgresErrorHelper.IsUniqueViolation`:** inspects `DbUpdateException.InnerException` for `PostgresException` with `SqlState == "23505"` (and optional constraint name) so controllers can retry invite codes or handle concurrent inserts safely.
+
+**Rationale.**
+
+- `RandomNumberGenerator` avoids predictable invite codes while the unique index guarantees uniqueness under concurrency.
+- A single `23505` helper keeps race-condition handling consistent across pools, joins and predictions.
+
+**Consequences.**
+
+- Kicking or leaving a pool deletes `PoolMember` (and the user's predictions in that pool) and inserts the audit entry inside one transaction.
 
 [Back to top](#registro-de-decisiones-técnicas)
