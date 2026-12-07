@@ -36,3 +36,12 @@ public sealed record JoinPoolResponse(
     Guid PoolId,
     string PoolName,
     bool AlreadyMember);
+
+public sealed record PoolMemberResponse(
+    Guid UserId,
+    string Username,
+    DateTimeOffset JoinedAt,
+    bool IsAdmin,
+    bool IsCurrentUser);
+
+public sealed record InviteCodeResponse(string InviteCode);

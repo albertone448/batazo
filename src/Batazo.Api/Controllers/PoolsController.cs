@@ -218,6 +218,133 @@ public sealed class PoolsController(
         }
     }
 
+    [HttpGet("{poolId:guid}/members")]
+    public async Task<ActionResult<IReadOnlyList<PoolMemberResponse>>> ListMembers(
+        Guid poolId,
+        CancellationToken cancellationToken)
+    {
+        var access = HttpContext.GetPoolAccess();
+
+        var members = await (
+                from pm in db.PoolMembers.AsNoTracking()
+                join u in db.Users.AsNoTracking() on pm.UserId equals u.Id
+                where pm.PoolId == poolId
+                orderby pm.UserId == access.AdminUserId descending, pm.JoinedAt
+                select new PoolMemberResponse(
+                    u.Id,
+                    u.UserName ?? string.Empty,
+                    pm.JoinedAt,
+                    pm.UserId == access.AdminUserId,
+                    pm.UserId == access.CurrentUserId))
+            .ToListAsync(cancellationToken);
+
+        return Ok(members);
+    }
+
+    [HttpPost("{poolId:guid}/invite-code/regenerate")]
+    [RequirePoolAdmin]
+    public async Task<IActionResult> RegenerateInviteCode(
+        Guid poolId,
+        CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; attempt < MaxInviteCodeAttempts; attempt++)
+        {
+            var pool = await db.Pools.SingleOrDefaultAsync(p => p.Id == poolId, cancellationToken);
+            if (pool is null)
+            {
+                return PoolErrors.PoolNotFound.ToProblemResult(HttpContext);
+            }
+
+            var newCode = InviteCodeGenerator.Generate();
+            if (string.Equals(newCode, pool.InviteCode, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var updated = pool.RegenerateInviteCode(newCode);
+            if (updated.IsFailure)
+            {
+                return updated.Error!.ToProblemResult(HttpContext);
+            }
+
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+                return Ok(new InviteCodeResponse(pool.InviteCode));
+            }
+            catch (DbUpdateException ex) when (PostgresErrorHelper.IsUniqueViolation(ex, "ix_pools_invite_code"))
+            {
+                db.ChangeTracker.Clear();
+            }
+        }
+
+        return PoolErrors.InviteCodeGenerationFailed.ToProblemResult(HttpContext);
+    }
+
+    [HttpDelete("{poolId:guid}/members/{userId:guid}")]
+    [RequirePoolAdmin]
+    public async Task<IActionResult> RemoveMember(
+        Guid poolId,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        var access = HttpContext.GetPoolAccess();
+        if (userId == access.AdminUserId)
+        {
+            return PoolErrors.AdminCannotLeave.ToProblemResult(HttpContext);
+        }
+
+        var member = await db.PoolMembers
+            .SingleOrDefaultAsync(pm => pm.PoolId == poolId && pm.UserId == userId, cancellationToken);
+
+        if (member is null)
+        {
+            return PoolErrors.MemberNotFound.ToProblemResult(HttpContext);
+        }
+
+        db.PoolMembers.Remove(member);
+        db.PoolMembershipAudits.Add(new PoolMembershipAudit(
+            poolId,
+            userId,
+            PoolMembershipAuditAction.Removed,
+            access.CurrentUserId,
+            timeProvider.GetUtcNow()));
+
+        await db.SaveChangesAsync(cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPost("{poolId:guid}/leave")]
+    public async Task<IActionResult> Leave(
+        Guid poolId,
+        CancellationToken cancellationToken)
+    {
+        var access = HttpContext.GetPoolAccess();
+        if (access.IsPoolAdmin)
+        {
+            return PoolErrors.AdminCannotLeave.ToProblemResult(HttpContext);
+        }
+
+        var member = await db.PoolMembers
+            .SingleOrDefaultAsync(pm => pm.PoolId == poolId && pm.UserId == access.CurrentUserId, cancellationToken);
+
+        if (member is null)
+        {
+            return PoolErrors.PoolNotFound.ToProblemResult(HttpContext);
+        }
+
+        db.PoolMembers.Remove(member);
+        db.PoolMembershipAudits.Add(new PoolMembershipAudit(
+            poolId,
+            access.CurrentUserId,
+            PoolMembershipAuditAction.Left,
+            access.CurrentUserId,
+            timeProvider.GetUtcNow()));
+
+        await db.SaveChangesAsync(cancellationToken);
+        return NoContent();
+    }
+
     private Guid GetCurrentUserId() =>
         Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 }
