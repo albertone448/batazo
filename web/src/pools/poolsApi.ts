@@ -13,6 +13,17 @@ export type ScoringRules = {
   outcomePoints: number;
 };
 
+export type PoolSummary = {
+  id: string;
+  name: string;
+  competitionName: string;
+  competitionSeason: string;
+  isAdmin: boolean;
+  memberCount: number;
+  scoringRules: ScoringRules;
+  joinedAt: string;
+};
+
 export type PoolDetail = {
   id: string;
   name: string;
@@ -39,6 +50,21 @@ export type JoinPoolResult = {
   poolName: string;
   alreadyMember: boolean;
 };
+
+export function useMyPools() {
+  return useQuery({
+    queryKey: ['pools'],
+    queryFn: () => apiFetch<PoolSummary[]>('/api/pools'),
+  });
+}
+
+export function usePoolDetail(poolId: string | undefined) {
+  return useQuery({
+    queryKey: poolId ? ['pools', poolId] : ['pools', 'none'],
+    queryFn: () => apiFetch<PoolDetail>(`/api/pools/${poolId}`),
+    enabled: Boolean(poolId),
+  });
+}
 
 export function useActiveCompetitions() {
   return useQuery({

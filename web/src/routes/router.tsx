@@ -7,6 +7,7 @@ import { HomePage } from '../pages/HomePage';
 import { JoinPoolPage } from '../pages/JoinPoolPage';
 import { LoginPage } from '../pages/LoginPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
+import { PoolDetailPage } from '../pages/PoolDetailPage';
 import { ProfilePage } from '../pages/ProfilePage';
 import { RegisterPage } from '../pages/RegisterPage';
 import { ResetPasswordPage } from '../pages/ResetPasswordPage';
@@ -28,6 +29,7 @@ export const router = createBrowserRouter([
               { path: '/', element: <HomePage /> },
               { path: '/unirse', element: <JoinPoolPage /> },
               { path: '/unirse/:code', element: <JoinPoolPage /> },
+              { path: '/quinielas/:poolId', element: <PoolDetailPage /> },
               { path: '/perfil', element: <ProfilePage /> },
               {
                 element: <AdminRoute />,
