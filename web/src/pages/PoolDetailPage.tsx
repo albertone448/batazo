@@ -1,11 +1,15 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
+import { getErrorMessage } from '../api/errorMessages';
+import { Alert } from '../components/Alert';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
-import { usePoolDetail } from '../pools/poolsApi';
+import { PoolMembersSection } from '../pools/PoolMembersSection';
+import { usePoolDetail, useRegenerateInviteCode } from '../pools/poolsApi';
 import styles from './PoolDetailPage.module.css';
 
 type TabKey = 'predictions' | 'members';
@@ -13,8 +17,11 @@ type TabKey = 'predictions' | 'members';
 export function PoolDetailPage() {
   const { poolId } = useParams<{ poolId: string }>();
   const query = usePoolDetail(poolId);
+  const regenerateCode = useRegenerateInviteCode(poolId ?? '');
   const [activeTab, setActiveTab] = useState<TabKey>('predictions');
   const [copiedFeedback, setCopiedFeedback] = useState<string | null>(null);
+  const [confirmRegenerate, setConfirmRegenerate] = useState(false);
+  const [regenError, setRegenError] = useState<string | null>(null);
 
   if (query.isPending) {
     return <LoadingState label="Cargando quiniela..." />;
@@ -92,12 +99,23 @@ export function PoolDetailPage() {
               >
                 Copiar enlace
               </Button>
+              <Button
+                variant="secondary"
+                onClick={() => setConfirmRegenerate(true)}
+              >
+                Regenerar código
+              </Button>
             </div>
           </div>
           {copiedFeedback && (
             <p className={styles.subtitle} role="status" aria-live="polite">
               {copiedFeedback}
             </p>
+          )}
+          {regenError && (
+            <Alert tone="danger" title="No pudimos regenerar el código">
+              {regenError}
+            </Alert>
           )}
         </Card>
       )}
@@ -135,13 +153,30 @@ export function PoolDetailPage() {
           />
         </Card>
       ) : (
-        <Card>
-          <EmptyState
-            title="Miembros de la quiniela"
-            description="Aquí podrás ver y gestionar a los integrantes de esta quiniela."
-          />
-        </Card>
+        <PoolMembersSection poolId={pool.id} isPoolAdmin={pool.isAdmin} />
       )}
+
+      <ConfirmDialog
+        open={confirmRegenerate}
+        title="Regenerar código de invitación"
+        description="El código y enlace anteriores dejarán de funcionar de inmediato. Los miembros actuales seguirán dentro de la quiniela."
+        confirmLabel="Regenerar código"
+        isConfirming={regenerateCode.isPending}
+        onCancel={() => setConfirmRegenerate(false)}
+        onConfirm={() => {
+          setRegenError(null);
+          regenerateCode.mutate(undefined, {
+            onSuccess: () => {
+              setConfirmRegenerate(false);
+              setCopiedFeedback('Código regenerado');
+            },
+            onError: (err) => {
+              setConfirmRegenerate(false);
+              setRegenError(getErrorMessage(err).description);
+            },
+          });
+        }}
+      />
     </div>
   );
 }

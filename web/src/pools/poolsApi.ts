@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiFetch } from '../api/client';
+import { apiFetch, apiFetchNoContent } from '../api/client';
 
 export type ActiveCompetitionOption = {
   id: string;
@@ -51,6 +51,14 @@ export type JoinPoolResult = {
   alreadyMember: boolean;
 };
 
+export type PoolMemberItem = {
+  userId: string;
+  username: string;
+  joinedAt: string;
+  isAdmin: boolean;
+  isCurrentUser: boolean;
+};
+
 export function useMyPools() {
   return useQuery({
     queryKey: ['pools'],
@@ -98,6 +106,56 @@ export function useJoinPool() {
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['pools'] });
+    },
+  });
+}
+
+export function usePoolMembers(poolId: string) {
+  return useQuery({
+    queryKey: ['pools', poolId, 'members'],
+    queryFn: () => apiFetch<PoolMemberItem[]>(`/api/pools/${poolId}/members`),
+  });
+}
+
+export function useRegenerateInviteCode(poolId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      apiFetch<{ inviteCode: string }>(
+        `/api/pools/${poolId}/invite-code/regenerate`,
+        { method: 'POST' },
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['pools', poolId] });
+    },
+  });
+}
+
+export function useRemovePoolMember(poolId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (userId: string) =>
+      apiFetchNoContent(`/api/pools/${poolId}/members/${userId}`, {
+        method: 'DELETE',
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ['pools', poolId, 'members'],
+      });
+      void queryClient.invalidateQueries({ queryKey: ['pools', poolId] });
+      void queryClient.invalidateQueries({ queryKey: ['pools'] });
+    },
+  });
+}
+
+export function useLeavePool(poolId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      apiFetchNoContent(`/api/pools/${poolId}/leave`, { method: 'POST' }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['pools'] });
+      queryClient.removeQueries({ queryKey: ['pools', poolId] });
     },
   });
 }
