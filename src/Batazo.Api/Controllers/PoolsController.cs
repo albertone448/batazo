@@ -21,6 +21,70 @@ public sealed class PoolsController(
 {
     private const int MaxInviteCodeAttempts = 5;
 
+    [HttpGet]
+    public async Task<ActionResult<IReadOnlyList<PoolSummaryResponse>>> ListMine(
+        CancellationToken cancellationToken)
+    {
+        var userId = GetCurrentUserId();
+
+        var items = await (
+                from pm in db.PoolMembers.AsNoTracking()
+                join p in db.Pools.AsNoTracking() on pm.PoolId equals p.Id
+                join c in db.Competitions.AsNoTracking() on p.CompetitionId equals c.Id
+                where pm.UserId == userId
+                orderby pm.JoinedAt descending
+                select new PoolSummaryResponse(
+                    p.Id,
+                    p.Name,
+                    c.Name,
+                    c.Season,
+                    p.AdminUserId == userId,
+                    db.PoolMembers.Count(m => m.PoolId == p.Id),
+                    new ScoringRulesResponse(
+                        p.ScoringRules.ExactPoints,
+                        p.ScoringRules.DifferencePoints,
+                        p.ScoringRules.OutcomePoints),
+                    pm.JoinedAt))
+            .ToListAsync(cancellationToken);
+
+        return Ok(items);
+    }
+
+    [HttpGet("{poolId:guid}")]
+    public async Task<IActionResult> GetById(
+        Guid poolId,
+        CancellationToken cancellationToken)
+    {
+        var access = HttpContext.GetPoolAccess();
+
+        var detail = await (
+                from p in db.Pools.AsNoTracking()
+                join c in db.Competitions.AsNoTracking() on p.CompetitionId equals c.Id
+                where p.Id == poolId
+                select new PoolDetailResponse(
+                    p.Id,
+                    p.Name,
+                    c.Id,
+                    c.Name,
+                    c.Season,
+                    access.IsPoolAdmin,
+                    access.IsPoolAdmin ? p.InviteCode : null,
+                    db.PoolMembers.Count(m => m.PoolId == p.Id),
+                    new ScoringRulesResponse(
+                        p.ScoringRules.ExactPoints,
+                        p.ScoringRules.DifferencePoints,
+                        p.ScoringRules.OutcomePoints),
+                    p.CreatedAt))
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (detail is null)
+        {
+            return PoolErrors.PoolNotFound.ToProblemResult(HttpContext);
+        }
+
+        return Ok(detail);
+    }
+
     [HttpPost]
     public async Task<IActionResult> Create(
         CreatePoolRequest request,
