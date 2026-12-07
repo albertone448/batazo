@@ -59,10 +59,35 @@ export type SavePredictionsBatchResult = {
   closedMatchIds: string[];
 };
 
+export type PoolMatchPredictionItem = {
+  userId: string;
+  username: string;
+  homeGoals: number;
+  awayGoals: number;
+  points: number | null;
+  hitType: string | null;
+  isCurrentUser: boolean;
+};
+
 export function usePoolMatches(poolId: string) {
   return useQuery({
     queryKey: ['pools', poolId, 'matches'],
     queryFn: () => apiFetch<PoolMatchesData>(`/api/pools/${poolId}/matches`),
+  });
+}
+
+export function useMatchPredictions(
+  poolId: string,
+  matchId: string,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: ['pools', poolId, 'matches', matchId, 'predictions'],
+    queryFn: () =>
+      apiFetch<PoolMatchPredictionItem[]>(
+        `/api/pools/${poolId}/matches/${matchId}/predictions`,
+      ),
+    enabled,
   });
 }
 

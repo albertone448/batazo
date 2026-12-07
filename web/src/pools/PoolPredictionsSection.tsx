@@ -10,6 +10,7 @@ import { LoadingState } from '../components/LoadingState';
 import { TeamBadge } from '../components/TeamBadge';
 import { formatMatchKickoff } from '../lib/formatDate';
 import {
+  useMatchPredictions,
   usePoolMatches,
   useSavePredictionsBatch,
   type PoolMatchItem,
@@ -45,6 +46,9 @@ export function PoolPredictionsSection({
   );
   const [drafts, setDrafts] = useState<Record<string, DraftGoals>>({});
   const [matchErrors, setMatchErrors] = useState<Record<string, string>>({});
+  const [expandedMatchIds, setExpandedMatchIds] = useState<
+    Record<string, boolean>
+  >({});
   const [feedback, setFeedback] = useState<{
     tone: 'success' | 'warning' | 'danger';
     title: string;
@@ -399,7 +403,31 @@ export function PoolPredictionsSection({
                           : 'No registraste pronóstico'}
                       </span>
                     )}
+
+                    {match.canViewOthers && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() =>
+                          setExpandedMatchIds((prev) => ({
+                            ...prev,
+                            [match.id]: !prev[match.id],
+                          }))
+                        }
+                      >
+                        {expandedMatchIds[match.id]
+                          ? 'Ocultar pronósticos'
+                          : 'Ver pronósticos del grupo'}
+                      </Button>
+                    )}
                   </div>
+
+                  {match.canViewOthers && expandedMatchIds[match.id] && (
+                    <OthersPredictionsPanel
+                      poolId={poolId}
+                      matchId={match.id}
+                    />
+                  )}
                 </li>
               );
             })}
@@ -418,6 +446,75 @@ export function PoolPredictionsSection({
           )}
         </form>
       )}
+    </div>
+  );
+}
+
+function OthersPredictionsPanel({
+  poolId,
+  matchId,
+}: {
+  poolId: string;
+  matchId: string;
+}) {
+  const query = useMatchPredictions(poolId, matchId, true);
+
+  if (query.isPending) {
+    return (
+      <div className={styles.othersPanel}>
+        <LoadingState label="Cargando pronósticos del grupo..." />
+      </div>
+    );
+  }
+
+  if (query.isError || !query.data) {
+    return (
+      <div className={styles.othersPanel}>
+        <ErrorState
+          error={
+            query.error ??
+            new Error('No pudimos cargar los pronósticos del grupo.')
+          }
+          onRetry={() => void query.refetch()}
+        />
+      </div>
+    );
+  }
+
+  if (query.data.length === 0) {
+    return (
+      <div className={styles.othersPanel}>
+        <span className={styles.kickoff}>
+          Nadie registró pronóstico para este partido.
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div className={styles.othersPanel}>
+      <ul className={styles.othersList}>
+        {query.data.map((item) => (
+          <li
+            key={item.userId}
+            className={[
+              styles.othersRow,
+              item.isCurrentUser && styles.othersRowSelf,
+            ]
+              .filter(Boolean)
+              .join(' ')}
+          >
+            <span>
+              {item.username}
+              {item.isCurrentUser ? ' (Tú)' : ''}
+            </span>
+            <span className={styles.othersScore}>
+              {item.homeGoals} - {item.awayGoals}
+              {item.points !== null ? ` · ${item.points} pts` : ''}
+            </span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
