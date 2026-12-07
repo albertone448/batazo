@@ -1,0 +1,228 @@
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.matchdayBar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.arrowButton {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: var(--text-label);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.arrowButton:hover:not(:disabled) {
+  background: var(--color-surface-sunken);
+}
+
+.arrowButton:disabled {
+  background: var(--color-disabled-bg);
+  color: var(--color-disabled-text);
+  border-color: var(--color-border);
+  cursor: not-allowed;
+}
+
+.select {
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: var(--text-body);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.matchList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.matchCard {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.matchMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.kickoff {
+  font: var(--text-body-sm);
+  color: var(--color-text-muted);
+}
+
+.statusBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-full);
+  font: var(--text-caption);
+  letter-spacing: var(--text-caption-letter-spacing);
+  text-transform: uppercase;
+}
+
+.statusInfo {
+  background: var(--color-info-bg);
+  color: var(--color-info);
+}
+
+.statusWarning {
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+}
+
+.statusSuccess {
+  background: var(--color-success-bg);
+  color: var(--color-success);
+}
+
+.statusDanger {
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+}
+
+.matchBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.teamHome {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  text-align: right;
+  min-width: 0;
+}
+
+.teamAway {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-2);
+  text-align: left;
+  min-width: 0;
+}
+
+.teamName {
+  font: var(--text-body);
+  font-weight: 600;
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.scoreInputs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.goalInput {
+  width: 56px;
+  min-height: 48px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: var(--text-score);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.goalInput:disabled {
+  background: var(--color-disabled-bg);
+  color: var(--color-disabled-text);
+  border-color: var(--color-border);
+}
+
+.separator {
+  font: var(--text-h3);
+  color: var(--color-text-muted);
+}
+
+.closedScore {
+  font: var(--text-score);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
+.matchFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font: var(--text-body-sm);
+  color: var(--color-text-muted);
+}
+
+.inlineError {
+  margin: 0;
+  font: var(--text-body-sm);
+  color: var(--color-danger);
+}
+
+.saveBar {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: var(--space-2);
+}
+
+@media (max-width: 640px) {
+  .matchBody {
+    grid-template-columns: 1fr;
+    gap: var(--space-2);
+  }
+
+  .teamHome,
+  .teamAway {
+    justify-content: flex-start;
+    text-align: left;
+  }
+
+  .scoreInputs {
+    justify-content: flex-start;
+  }
+
+  .saveBar {
+    justify-content: stretch;
+  }
+
+  .saveBar > button {
+    width: 100%;
+  }
+}
