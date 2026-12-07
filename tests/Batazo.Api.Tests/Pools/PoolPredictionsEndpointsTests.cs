@@ -128,6 +128,72 @@ public sealed class PoolPredictionsEndpointsTests(BatazoWebApplicationFactory fa
         Assert.Equal(1, count);
     }
 
+    [Fact]
+    public async Task Others_predictions_are_blocked_until_finished_and_visible_only_to_members()
+    {
+        var (competitionId, match1Id, _, _) = await SeedMatchesAsync();
+
+        using var ownerClient = CreateClient();
+        await AuthTestHelpers.RegisterAndSignInAsync(ownerClient, "vis_owner@example.com", "vis_owner");
+
+        var pool = (await (await ownerClient.PostAsJsonAsync("/api/pools", new CreatePoolRequest
+        {
+            Name = "Quiniela Visibilidad",
+            CompetitionId = competitionId,
+        })).Content.ReadFromJsonAsync<PoolDetailResponse>())!;
+
+        using var memberClient = CreateClient();
+        await AuthTestHelpers.RegisterAndSignInAsync(memberClient, "vis_member@example.com", "vis_member");
+        Assert.Equal(HttpStatusCode.OK, (await memberClient.PostAsJsonAsync("/api/pools/join", new JoinPoolRequest { InviteCode = pool.InviteCode! })).StatusCode);
+
+        using var outsiderClient = CreateClient();
+        await AuthTestHelpers.RegisterAndSignInAsync(outsiderClient, "vis_outsider@example.com", "vis_outsider");
+
+        Assert.Equal(HttpStatusCode.OK, (await ownerClient.PutAsJsonAsync($"/api/pools/{pool.Id}/predictions", new SavePredictionsBatchRequest
+        {
+            Items = [new PredictionInputItem { MatchId = match1Id, HomeGoals = 2, AwayGoals = 1 }],
+        })).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await memberClient.PutAsJsonAsync($"/api/pools/{pool.Id}/predictions", new SavePredictionsBatchRequest
+        {
+            Items = [new PredictionInputItem { MatchId = match1Id, HomeGoals = 0, AwayGoals = 1 }],
+        })).StatusCode);
+
+        // Scheduled -> 409 prediction.not-visible-yet
+        var scheduledRes = await memberClient.GetAsync($"/api/pools/{pool.Id}/matches/{match1Id}/predictions");
+        Assert.Equal(HttpStatusCode.Conflict, scheduledRes.StatusCode);
+        Assert.Contains("prediction.not-visible-yet", await scheduledRes.Content.ReadAsStringAsync());
+
+        // InPlay -> still 409
+        await UpdateMatchStateAsync(match1Id, m => m.Start());
+        Assert.Equal(HttpStatusCode.Conflict, (await memberClient.GetAsync($"/api/pools/{pool.Id}/matches/{match1Id}/predictions")).StatusCode);
+
+        // Suspended -> still 409
+        await UpdateMatchStateAsync(match1Id, m => m.Suspend());
+        Assert.Equal(HttpStatusCode.Conflict, (await memberClient.GetAsync($"/api/pools/{pool.Id}/matches/{match1Id}/predictions")).StatusCode);
+
+        // Finished -> member sees both predictions, outsider gets 404
+        await UpdateMatchStateAsync(match1Id, m => m.Finish(2, 1));
+
+        var finishedRes = await memberClient.GetAsync($"/api/pools/{pool.Id}/matches/{match1Id}/predictions");
+        Assert.Equal(HttpStatusCode.OK, finishedRes.StatusCode);
+        var items = (await finishedRes.Content.ReadFromJsonAsync<List<PoolMatchPredictionItemResponse>>())!;
+        Assert.Equal(2, items.Count);
+        Assert.Contains(items, i => i.Username == "vis_owner" && i.HomeGoals == 2 && i.AwayGoals == 1 && !i.IsCurrentUser);
+        Assert.Contains(items, i => i.Username == "vis_member" && i.HomeGoals == 0 && i.AwayGoals == 1 && i.IsCurrentUser);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await outsiderClient.GetAsync($"/api/pools/{pool.Id}/matches/{match1Id}/predictions")).StatusCode);
+    }
+
+    private async Task UpdateMatchStateAsync(Guid matchId, Action<Match> mutate)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<BatazoDbContext>();
+        var match = await db.Matches.SingleAsync(m => m.Id == matchId);
+        mutate(match);
+        await db.SaveChangesAsync();
+    }
+
     private async Task<(Guid CompetitionId, Guid Match1Id, Guid Match2Id, Guid OtherCompMatchId)> SeedMatchesAsync()
     {
         using var scope = Factory.Services.CreateScope();

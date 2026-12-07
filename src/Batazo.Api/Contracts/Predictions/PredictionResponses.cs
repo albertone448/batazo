@@ -46,3 +46,12 @@ public sealed record SavedPredictionItemResponse(
 public sealed record SavePredictionsBatchResponse(
     IReadOnlyList<SavedPredictionItemResponse> Saved,
     IReadOnlyList<Guid> ClosedMatchIds);
+
+public sealed record PoolMatchPredictionItemResponse(
+    Guid UserId,
+    string Username,
+    int HomeGoals,
+    int AwayGoals,
+    int? Points,
+    string? HitType,
+    bool IsCurrentUser);
