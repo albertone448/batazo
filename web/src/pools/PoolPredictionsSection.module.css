@@ -202,6 +202,44 @@
   padding-top: var(--space-2);
 }
 
+.othersPanel {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.othersList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.othersRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+  font: var(--text-body-sm);
+  color: var(--color-text);
+}
+
+.othersRowSelf {
+  background: var(--color-selected-bg);
+}
+
+.othersScore {
+  font: var(--text-points);
+  font-variant-numeric: tabular-nums;
+}
+
 @media (max-width: 640px) {
   .matchBody {
     grid-template-columns: 1fr;

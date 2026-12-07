@@ -219,4 +219,46 @@ public sealed class PoolPredictionsController(
 
         return PredictionErrors.MatchClosed.ToProblemResult(HttpContext);
     }
+
+    [HttpGet("matches/{matchId:guid}/predictions")]
+    public async Task<IActionResult> ListMatchPredictions(
+        Guid poolId,
+        Guid matchId,
+        CancellationToken cancellationToken)
+    {
+        var access = HttpContext.GetPoolAccess();
+
+        var match = await db.Matches
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                m => m.Id == matchId && m.CompetitionId == access.CompetitionId,
+                cancellationToken);
+
+        if (match is null)
+        {
+            return PredictionErrors.MatchNotInCompetition.ToProblemResult(HttpContext);
+        }
+
+        if (!PredictionRules.CanViewOthersPredictions(match))
+        {
+            return PredictionErrors.OthersNotVisibleYet.ToProblemResult(HttpContext);
+        }
+
+        var items = await (
+                from p in db.Predictions.AsNoTracking()
+                join u in db.Users.AsNoTracking() on p.UserId equals u.Id
+                where p.PoolId == poolId && p.MatchId == matchId
+                orderby p.Points descending, u.UserName
+                select new PoolMatchPredictionItemResponse(
+                    p.UserId,
+                    u.UserName ?? string.Empty,
+                    p.HomeGoals,
+                    p.AwayGoals,
+                    p.Points,
+                    p.HitType != null ? p.HitType.Value.ToString() : null,
+                    p.UserId == access.CurrentUserId))
+            .ToListAsync(cancellationToken);
+
+        return Ok(items);
+    }
 }
