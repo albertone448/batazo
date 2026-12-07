@@ -75,8 +75,18 @@ public sealed class AdminMatchesController(
                 matchCountsByMatchday.GetValueOrDefault(md.Id)))
             .ToList();
 
+        var matchIds = rawMatches.Select(m => m.Id).ToList();
+        var predictionCountsByMatch = matchIds.Count == 0
+            ? new Dictionary<Guid, int>()
+            : await db.Predictions
+                .AsNoTracking()
+                .Where(p => matchIds.Contains(p.MatchId))
+                .GroupBy(p => p.MatchId)
+                .Select(g => new { MatchId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.MatchId, x => x.Count, cancellationToken);
+
         var matches = rawMatches
-            .Select(m => MapMatchResponse(m, teamById, now))
+            .Select(m => MapMatchResponse(m, teamById, now, predictionCountsByMatch.GetValueOrDefault(m.Id)))
             .ToList();
 
         var defaultMatchdayId = MatchdaySelector.SelectDefaultMatchdayId(
@@ -234,6 +244,8 @@ public sealed class AdminMatchesController(
             return CompetitionErrors.TeamNotInCompetition.ToProblemResult(HttpContext);
         }
 
+        var teamsChanged = match.HomeTeamId != request.HomeTeamId || match.AwayTeamId != request.AwayTeamId;
+
         var now = timeProvider.GetUtcNow();
         var updated = match.UpdateBeforeStart(
             request.MatchdayId,
@@ -249,16 +261,30 @@ public sealed class AdminMatchesController(
 
         db.Entry(match).Property(m => m.Version).OriginalValue = request.Version;
 
+        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
         try
         {
+            if (teamsChanged)
+            {
+                await db.Predictions
+                    .Where(p => p.MatchId == match.Id)
+                    .ExecuteDeleteAsync(cancellationToken);
+            }
+
             await db.SaveChangesAsync(cancellationToken);
+            await tx.CommitAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {
+            await tx.RollbackAsync(cancellationToken);
             return CompetitionErrors.MatchConcurrencyConflict.ToProblemResult(HttpContext);
         }
 
-        var response = MapMatchResponse(match, enrolledTeams, now);
+        var remainingPredictions = teamsChanged
+            ? 0
+            : await db.Predictions.AsNoTracking().CountAsync(p => p.MatchId == match.Id, cancellationToken);
+
+        var response = MapMatchResponse(match, enrolledTeams, now, remainingPredictions);
         return Ok(response);
     }
 
@@ -286,7 +312,8 @@ public sealed class AdminMatchesController(
     private static AdminMatchResponse MapMatchResponse(
         Match match,
         IReadOnlyDictionary<Guid, AdminCompetitionTeamOptionResponse> teamById,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        int predictionCount = 0)
     {
         teamById.TryGetValue(match.HomeTeamId, out var home);
         teamById.TryGetValue(match.AwayTeamId, out var away);
@@ -309,7 +336,7 @@ public sealed class AdminMatchesController(
             match.HomeScore,
             match.AwayScore,
             match.CanEditTeamsOrDelete(now),
-            0,
+            predictionCount,
             match.Version);
     }
 }

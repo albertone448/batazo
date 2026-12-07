@@ -408,6 +408,69 @@ namespace Batazo.Infrastructure.Persistence.Migrations
                     b.ToTable("pool_membership_audits", (string)null);
                 });
 
+            modelBuilder.Entity("Batazo.Domain.Predictions.Prediction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("AwayGoals")
+                        .HasColumnType("integer")
+                        .HasColumnName("away_goals");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("HitType")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("hit_type");
+
+                    b.Property<int>("HomeGoals")
+                        .HasColumnType("integer")
+                        .HasColumnName("home_goals");
+
+                    b.Property<Guid>("MatchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("match_id");
+
+                    b.Property<int?>("Points")
+                        .HasColumnType("integer")
+                        .HasColumnName("points");
+
+                    b.Property<Guid>("PoolId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pool_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_predictions");
+
+                    b.HasIndex("MatchId")
+                        .HasDatabaseName("ix_predictions_match_id");
+
+                    b.HasIndex("PoolId", "MatchId")
+                        .HasDatabaseName("ix_predictions_pool_id_match_id");
+
+                    b.HasIndex("UserId", "PoolId", "MatchId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_predictions_user_id_pool_id_match_id");
+
+                    b.ToTable("predictions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_predictions_goals_range", "home_goals >= 0 AND home_goals <= 20 AND away_goals >= 0 AND away_goals <= 20");
+                        });
+                });
+
             modelBuilder.Entity("Batazo.Infrastructure.Identity.ApplicationUser", b =>
                 {
                     b.Property<Guid>("Id")
@@ -821,6 +884,30 @@ namespace Batazo.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_pool_membership_audits_asp_net_users_user_id");
+                });
+
+            modelBuilder.Entity("Batazo.Domain.Predictions.Prediction", b =>
+                {
+                    b.HasOne("Batazo.Domain.Competitions.Match", null)
+                        .WithMany()
+                        .HasForeignKey("MatchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_predictions_matches_match_id");
+
+                    b.HasOne("Batazo.Domain.Pools.Pool", null)
+                        .WithMany()
+                        .HasForeignKey("PoolId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_predictions_pools_pool_id");
+
+                    b.HasOne("Batazo.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_predictions_asp_net_users_user_id");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>

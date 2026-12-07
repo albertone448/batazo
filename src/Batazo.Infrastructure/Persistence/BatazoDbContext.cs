@@ -1,5 +1,6 @@
 using Batazo.Domain.Competitions;
 using Batazo.Domain.Pools;
+using Batazo.Domain.Predictions;
 using Batazo.Infrastructure.Identity;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
@@ -28,6 +29,8 @@ public class BatazoDbContext(DbContextOptions<BatazoDbContext> options)
     public DbSet<PoolMember> PoolMembers => Set<PoolMember>();
 
     public DbSet<PoolMembershipAudit> PoolMembershipAudits => Set<PoolMembershipAudit>();
+
+    public DbSet<Prediction> Predictions => Set<Prediction>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

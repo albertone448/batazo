@@ -302,6 +302,12 @@ public sealed class PoolsController(
             return PoolErrors.MemberNotFound.ToProblemResult(HttpContext);
         }
 
+        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        await db.Predictions
+            .Where(p => p.PoolId == poolId && p.UserId == userId)
+            .ExecuteDeleteAsync(cancellationToken);
+
         db.PoolMembers.Remove(member);
         db.PoolMembershipAudits.Add(new PoolMembershipAudit(
             poolId,
@@ -311,6 +317,7 @@ public sealed class PoolsController(
             timeProvider.GetUtcNow()));
 
         await db.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
         return NoContent();
     }
 
@@ -333,6 +340,12 @@ public sealed class PoolsController(
             return PoolErrors.PoolNotFound.ToProblemResult(HttpContext);
         }
 
+        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        await db.Predictions
+            .Where(p => p.PoolId == poolId && p.UserId == access.CurrentUserId)
+            .ExecuteDeleteAsync(cancellationToken);
+
         db.PoolMembers.Remove(member);
         db.PoolMembershipAudits.Add(new PoolMembershipAudit(
             poolId,
@@ -342,6 +355,7 @@ public sealed class PoolsController(
             timeProvider.GetUtcNow()));
 
         await db.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
         return NoContent();
     }
 
