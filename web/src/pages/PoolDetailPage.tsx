@@ -5,10 +5,10 @@ import { Alert } from '../components/Alert';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { PoolMembersSection } from '../pools/PoolMembersSection';
+import { PoolPredictionsSection } from '../pools/PoolPredictionsSection';
 import { usePoolDetail, useRegenerateInviteCode } from '../pools/poolsApi';
 import styles from './PoolDetailPage.module.css';
 
@@ -146,12 +146,7 @@ export function PoolDetailPage() {
       </div>
 
       {activeTab === 'predictions' ? (
-        <Card>
-          <EmptyState
-            title="Pronósticos por jornada"
-            description="Aquí aparecerán los partidos de la competición para registrar tus marcadores."
-          />
-        </Card>
+        <PoolPredictionsSection poolId={pool.id} />
       ) : (
         <PoolMembersSection poolId={pool.id} isPoolAdmin={pool.isAdmin} />
       )}
