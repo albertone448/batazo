@@ -10,6 +10,16 @@ public sealed record ScoringRulesResponse(
     int DifferencePoints,
     int OutcomePoints);
 
+public sealed record PoolSummaryResponse(
+    Guid Id,
+    string Name,
+    string CompetitionName,
+    string CompetitionSeason,
+    bool IsAdmin,
+    int MemberCount,
+    ScoringRulesResponse ScoringRules,
+    DateTimeOffset JoinedAt);
+
 public sealed record PoolDetailResponse(
     Guid Id,
     string Name,
