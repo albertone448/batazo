@@ -44,10 +44,9 @@
   color: var(--color-text-muted);
 }
 
-.numHeader,
-.numCell {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
+.numCol {
+  width: 88px;
+  white-space: nowrap;
 }
 
 .posCell {
@@ -57,8 +56,8 @@
 }
 
 .pointsCell {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
+  width: 88px;
+  white-space: nowrap;
   font: var(--text-points);
 }
 

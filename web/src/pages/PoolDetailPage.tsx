@@ -7,6 +7,7 @@ import { Card } from '../components/Card';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
+import { Toast } from '../components/Toast';
 import { PoolCustomSection } from '../pools/PoolCustomSection';
 import { PoolMembersSection } from '../pools/PoolMembersSection';
 import { PoolPredictionsSection } from '../pools/PoolPredictionsSection';
@@ -56,7 +57,6 @@ export function PoolDetailPage() {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedFeedback(label);
-      window.setTimeout(() => setCopiedFeedback(null), 2500);
     } catch {
       setCopiedFeedback('No pudimos copiar al portapapeles');
     }
@@ -153,9 +153,11 @@ export function PoolDetailPage() {
             </div>
           </div>
           {copiedFeedback && (
-            <p className={styles.subtitle} role="status" aria-live="polite">
-              {copiedFeedback}
-            </p>
+            <Toast
+              title={copiedFeedback}
+              durationMs={2500}
+              onClose={() => setCopiedFeedback(null)}
+            />
           )}
           {regenError && (
             <Alert tone="danger" title="No pudimos regenerar el código">

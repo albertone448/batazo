@@ -8,6 +8,7 @@ import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { TeamBadge } from '../components/TeamBadge';
+import { Toast } from '../components/Toast';
 import { formatMatchKickoff } from '../lib/formatDate';
 import {
   useMatchPredictions,
@@ -218,7 +219,10 @@ export function PoolPredictionsSection({
           setFeedback({
             tone: 'success',
             title: 'Pronósticos guardados',
-            description: `Se guardaron ${result.saved.length} ${result.saved.length === 1 ? 'pronóstico' : 'pronósticos'} en ${activeMatchday.name}.`,
+            description:
+              result.saved.length === 1
+                ? `Se guardó 1 pronóstico en ${activeMatchday.name}.`
+                : `Se guardaron ${result.saved.length} pronósticos en ${activeMatchday.name}.`,
           });
         }
       },
@@ -281,7 +285,15 @@ export function PoolPredictionsSection({
         </div>
       </Card>
 
-      {feedback && (
+      {feedback && feedback.tone === 'success' && (
+        <Toast
+          title={feedback.title}
+          description={feedback.description}
+          onClose={() => setFeedback(null)}
+        />
+      )}
+
+      {feedback && feedback.tone !== 'success' && (
         <Alert tone={feedback.tone} title={feedback.title}>
           {feedback.description}
         </Alert>

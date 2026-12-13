@@ -8,6 +8,7 @@ import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { TeamBadge } from '../components/TeamBadge';
 import { TextField } from '../components/TextField';
+import { Toast } from '../components/Toast';
 import {
   formatMatchKickoff,
   fromDateTimeLocalToUtcIso,
@@ -150,9 +151,11 @@ export function PoolCustomSection({ poolId }: PoolCustomSectionProps) {
   return (
     <div className={styles.section}>
       {feedback && (
-        <Alert tone="success" title="Listo">
-          {feedback}
-        </Alert>
+        <Toast
+          title="Listo"
+          description={feedback}
+          onClose={() => setFeedback(null)}
+        />
       )}
       {errorMessage && (
         <Alert tone="danger" title="No pudimos completar la acción">
