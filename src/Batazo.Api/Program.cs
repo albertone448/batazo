@@ -113,7 +113,11 @@ if (!builder.Environment.IsDevelopment())
 
 var app = builder.Build();
 
-await app.Services.ApplyMigrationsAsync();
+if (app.Configuration.GetValue("Database:ApplyMigrationsOnStartup", defaultValue: true))
+{
+    await app.Services.ApplyMigrationsAsync();
+}
+
 await app.Services.SeedAdminAsync();
 
 // Configure the HTTP request pipeline.

@@ -57,6 +57,7 @@ Cada entrada tiene el mismo formato: contexto, decisión, por qué y consecuenci
 | [DT-35](#dt-35) | Modelo de quinielas, códigos CSPRNG y detección de violaciones únicas | 6 dic 2026 |
 | [DT-36](#dt-36) | Autorización global por recurso en quinielas (`PoolAccessFilter`) | 6 dic 2026 |
 | [DT-37](#dt-37) | Bitácora transaccional de partidos y recálculo idempotente de puntos | 13 dic 2026 |
+| [DT-38](#dt-38) | Migraciones idempotentes en CI y despliegue controlado por Deploy Hook | 13 dic 2026 |
 
 <a id="dt-01"></a>
 
@@ -1074,6 +1075,30 @@ web/                      (React, fuera de la solución .NET)
 
 ---
 
+<a id="dt-38"></a>
+
+### DT-38 · Migraciones idempotentes en CI y despliegue controlado por Deploy Hook
+
+**Contexto.** En la fase 1 las migraciones se ejecutaban al arrancar el contenedor en Render y Render desplegaba automáticamente tras cada push a `main`. En fase 2 (F2-06) buscamos garantizar que producción solo se actualice cuando toda la CI (`Backend`, `Frontend`, `Docs`, `Docker`) esté en verde y que las migraciones corran antes del arranque contra la conexión directa de Neon (sin `-pooler`).
+
+**Decisión.**
+
+- **Job `deploy` en `.github/workflows/ci.yml`:** se ejecuta solo en `push` a `main` tras pasar los 4 jobs de CI. Genera `migrations.sql` con `dotnet ef migrations script --idempotent` y lo aplica con `psql` usando el secreto `NEON_DIRECT_CONNECTION_STRING` (conexión directa sin pooler), luego dispara `RENDER_DEPLOY_HOOK_URL`.
+- **Bandera `Database:ApplyMigrationsOnStartup`:** por defecto `true` (para desarrollo local, Testcontainers y transición sin caída); se configura en `false` en Render una vez activos los secretos de GitHub.
+
+**Por qué.**
+
+- Evita condiciones de carrera si escalan múltiples instancias y desacopla el arranque del contenedor de operaciones DDL sobre Neon.
+- Al exigir el paso de las pruebas de integración y del build Docker antes de llamar al deploy hook, ningún cambio roto llega a producción.
+
+**Consecuencias.**
+
+- Requiere configurar `NEON_DIRECT_CONNECTION_STRING` y `RENDER_DEPLOY_HOOK_URL` en GitHub Secrets, desactivar Auto-Deploy en Render y establecer `Database__ApplyMigrationsOnStartup=false` en Render.
+
+[Volver arriba](#registro-de-decisiones-técnicas)
+
+---
+
 <a id="english"></a>
 
 ## English
@@ -1123,6 +1148,7 @@ Every entry follows the same format: context, decision, rationale and consequenc
 | [TD-35](#td-35) | Pools model, CSPRNG invite codes and unique violation helper | Dec 6, 2026 |
 | [TD-36](#td-36) | Global per-pool resource authorization (`PoolAccessFilter`) | Dec 6, 2026 |
 | [TD-37](#td-37) | Transactional match audit log and idempotent scoring recalculation | Dec 13, 2026 |
+| [TD-38](#td-38) | Idempotent pipeline migrations and Deploy Hook gated releases | Dec 13, 2026 |
 
 <a id="td-01"></a>
 
@@ -2125,5 +2151,28 @@ web/                      (React, outside the .NET solution)
 **Consequences.**
 
 - All match result and status mutations must run inside a transaction covering the match update, audit log and score recalculation.
+
+[Back to top](#registro-de-decisiones-técnicas)
+
+---
+
+<a id="td-38"></a>
+
+### TD-38 · Idempotent pipeline migrations and Deploy Hook gated releases
+
+**Context.** During Phase 1, migrations ran on API startup and Render auto-deployed from `main`. Phase 2 (F2-06) requires production releases to happen only after all CI checks (`Backend`, `Frontend`, `Docs`, `Docker`) pass, with migrations executed in the pipeline against Neon's direct (non-pooled) connection string.
+
+**Decision.**
+
+- **`deploy` job in `.github/workflows/ci.yml`:** runs only on `push` to `main` after all 4 CI jobs succeed. Generates an idempotent SQL script via `dotnet ef migrations script --idempotent`, applies it with `psql` using `NEON_DIRECT_CONNECTION_STRING`, and triggers `RENDER_DEPLOY_HOOK_URL`.
+- **`Database:ApplyMigrationsOnStartup` flag:** defaults to `true` for local dev, Testcontainers and zero-downtime transition; set to `false` in Render once the GitHub Secrets are active.
+
+**Rationale.**
+
+- Decouples container startup from DDL operations on Neon and prevents broken builds from reaching production.
+
+**Consequences.**
+
+- Requires configuring `NEON_DIRECT_CONNECTION_STRING` and `RENDER_DEPLOY_HOOK_URL` in GitHub Secrets, disabling Render Auto-Deploy and setting `Database__ApplyMigrationsOnStartup=false` in Render.
 
 [Back to top](#registro-de-decisiones-técnicas)
