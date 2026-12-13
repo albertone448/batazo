@@ -112,4 +112,28 @@ public sealed class AuthEndpointsTests(BatazoWebApplicationFactory factory)
         var me = await client.GetAsync("/api/auth/me");
         Assert.Equal(HttpStatusCode.Unauthorized, me.StatusCode);
     }
+
+    [Fact]
+    public async Task Register_concurrent_duplicate_requests_never_return_500()
+    {
+        using var client1 = CreateClient();
+        using var client2 = CreateClient();
+        await AuthTestHelpers.RefreshCsrfTokenAsync(client1);
+        await AuthTestHelpers.RefreshCsrfTokenAsync(client2);
+
+        var payload = new
+        {
+            email = "carrera@example.com",
+            username = "carrera_user",
+            password = AuthTestHelpers.DefaultPassword,
+            confirmPassword = AuthTestHelpers.DefaultPassword,
+        };
+
+        var responses = await Task.WhenAll(
+            client1.PostAsJsonAsync("/api/auth/register", payload),
+            client2.PostAsJsonAsync("/api/auth/register", payload));
+
+        var statuses = responses.Select(r => r.StatusCode).OrderBy(s => (int)s).ToArray();
+        Assert.Equal([HttpStatusCode.NoContent, HttpStatusCode.BadRequest], statuses);
+    }
 }

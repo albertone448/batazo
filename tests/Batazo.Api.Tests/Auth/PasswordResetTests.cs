@@ -107,6 +107,35 @@ public sealed partial class PasswordResetTests(BatazoWebApplicationFactory facto
         Assert.Equal(HttpStatusCode.NoContent, newLogin.StatusCode);
     }
 
+    [Fact]
+    public async Task ResetPassword_rejects_expired_token()
+    {
+        using var client = CreateClient();
+        await AuthTestHelpers.RegisterAndSignInAsync(client, "vencido@example.com", "vencido_user");
+        await AuthTestHelpers.LogoutAsync(client);
+
+        var forgot = await client.PostAsJsonAsync("/api/auth/forgot-password", new
+        {
+            email = "vencido@example.com",
+        });
+        Assert.Equal(HttpStatusCode.NoContent, forgot.StatusCode);
+
+        var sent = Assert.Single(Factory.EmailSender.SentMessages);
+        var (email, token) = ExtractResetParams(sent.TextBody);
+
+        // Token lifespan is 30 minutes; advance past expiration.
+        Factory.TimeProvider.Advance(TimeSpan.FromMinutes(31));
+
+        var reset = await client.PostAsJsonAsync("/api/auth/reset-password", new
+        {
+            email,
+            token,
+            newPassword = "NuevaClaveVencida1!",
+            confirmPassword = "NuevaClaveVencida1!",
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, reset.StatusCode);
+    }
+
     private static (string Email, string Token) ExtractResetParams(string textBody)
     {
         var match = ResetUrlRegex().Match(textBody);
