@@ -2,7 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.RegularExpressions;
 using Batazo.Api.Tests.Infrastructure;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Batazo.Api.Tests.Auth;
 
@@ -110,7 +112,25 @@ public sealed partial class PasswordResetTests(BatazoWebApplicationFactory facto
     [Fact]
     public async Task ResetPassword_rejects_expired_token()
     {
-        using var client = CreateClient();
+        // DataProtectorTokenProvider uses DateTimeOffset.UtcNow directly; override lifespan
+        // to 1 ms on a scoped factory so the real expiration path runs deterministically.
+        using var expiredFactory = Factory.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureServices(services =>
+            {
+                services.Configure<DataProtectionTokenProviderOptions>(options =>
+                {
+                    options.TokenLifespan = TimeSpan.FromMilliseconds(1);
+                });
+            });
+        });
+
+        using var client = expiredFactory.CreateClient(new()
+        {
+            AllowAutoRedirect = false,
+            HandleCookies = true,
+        });
+
         await AuthTestHelpers.RegisterAndSignInAsync(client, "vencido@example.com", "vencido_user");
         await AuthTestHelpers.LogoutAsync(client);
 
@@ -123,8 +143,7 @@ public sealed partial class PasswordResetTests(BatazoWebApplicationFactory facto
         var sent = Assert.Single(Factory.EmailSender.SentMessages);
         var (email, token) = ExtractResetParams(sent.TextBody);
 
-        // Token lifespan is 30 minutes; advance past expiration.
-        Factory.TimeProvider.Advance(TimeSpan.FromMinutes(31));
+        await Task.Delay(30);
 
         var reset = await client.PostAsJsonAsync("/api/auth/reset-password", new
         {
