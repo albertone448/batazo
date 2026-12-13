@@ -14,11 +14,13 @@ import {
 } from '../lib/formatDate';
 import {
   useAttachGlobalTeam,
+  useChangeCustomMatchStatus,
   useCreateCustomMatch,
   useCreateCustomMatchday,
   useCreatePrivateTeam,
   useCustomPoolCatalog,
   useDeleteCustomMatch,
+  useSetCustomMatchResult,
 } from './poolsApi';
 import styles from './PoolCustomSection.module.css';
 
@@ -33,6 +35,8 @@ export function PoolCustomSection({ poolId }: PoolCustomSectionProps) {
   const createMatchday = useCreateCustomMatchday(poolId);
   const createMatch = useCreateCustomMatch(poolId);
   const deleteMatch = useDeleteCustomMatch(poolId);
+  const setCustomResult = useSetCustomMatchResult(poolId);
+  const changeCustomStatus = useChangeCustomMatchStatus(poolId);
 
   const globalSelectId = useId();
   const matchdaySelectId = useId();
@@ -48,6 +52,9 @@ export function PoolCustomSection({ poolId }: PoolCustomSectionProps) {
   const [homeTeamId, setHomeTeamId] = useState('');
   const [awayTeamId, setAwayTeamId] = useState('');
   const [kickoffLocal, setKickoffLocal] = useState('');
+  const [editingResultId, setEditingResultId] = useState<string | null>(null);
+  const [homeScoreInput, setHomeScoreInput] = useState('0');
+  const [awayScoreInput, setAwayScoreInput] = useState('0');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -369,14 +376,114 @@ export function PoolCustomSection({ poolId }: PoolCustomSectionProps) {
                         : ''}
                     </span>
                   </div>
-                  {m.canEditTeamsOrDelete && (
-                    <Button
-                      variant="secondary"
-                      isLoading={deleteMatch.isPending}
-                      onClick={() => deleteMatch.mutate(m.id)}
+                  <div className={styles.rowActions}>
+                    {m.status !== 'Cancelled' && (
+                      <Button
+                        variant="secondary"
+                        onClick={() => {
+                          setEditingResultId(
+                            editingResultId === m.id ? null : m.id,
+                          );
+                          setHomeScoreInput(String(m.homeScore ?? 0));
+                          setAwayScoreInput(String(m.awayScore ?? 0));
+                        }}
+                      >
+                        {m.homeScore !== null
+                          ? 'Corregir marcador'
+                          : 'Resultado'}
+                      </Button>
+                    )}
+                    {m.status !== 'Cancelled' && m.status !== 'Finished' && (
+                      <Button
+                        variant="secondary"
+                        isLoading={changeCustomStatus.isPending}
+                        onClick={() => {
+                          setFeedback(null);
+                          setErrorMessage(null);
+                          changeCustomStatus.mutate(
+                            {
+                              matchId: m.id,
+                              action: 'Cancel',
+                              version: m.version,
+                            },
+                            {
+                              onSuccess: () =>
+                                setFeedback('Partido marcado como cancelado.'),
+                              onError: (err) =>
+                                setErrorMessage(
+                                  getErrorMessage(err).description,
+                                ),
+                            },
+                          );
+                        }}
+                      >
+                        Cancelar
+                      </Button>
+                    )}
+                    {m.canEditTeamsOrDelete && (
+                      <Button
+                        variant="secondary"
+                        isLoading={deleteMatch.isPending}
+                        onClick={() => deleteMatch.mutate(m.id)}
+                      >
+                        Eliminar
+                      </Button>
+                    )}
+                  </div>
+                  {editingResultId === m.id && (
+                    <form
+                      className={styles.resultForm}
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        setFeedback(null);
+                        setErrorMessage(null);
+                        setCustomResult.mutate(
+                          {
+                            matchId: m.id,
+                            homeScore: Number.parseInt(homeScoreInput, 10) || 0,
+                            awayScore: Number.parseInt(awayScoreInput, 10) || 0,
+                            version: m.version,
+                          },
+                          {
+                            onSuccess: () => {
+                              setEditingResultId(null);
+                              setFeedback(
+                                'Resultado guardado y puntos recalculados.',
+                              );
+                            },
+                            onError: (err) =>
+                              setErrorMessage(getErrorMessage(err).description),
+                          },
+                        );
+                      }}
                     >
-                      Eliminar
-                    </Button>
+                      <input
+                        type="number"
+                        min={0}
+                        max={20}
+                        className={styles.scoreInput}
+                        aria-label={`Goles de ${m.homeTeamName}`}
+                        value={homeScoreInput}
+                        onChange={(e) => setHomeScoreInput(e.target.value)}
+                      />
+                      <span>-</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={20}
+                        className={styles.scoreInput}
+                        aria-label={`Goles de ${m.awayTeamName}`}
+                        value={awayScoreInput}
+                        onChange={(e) => setAwayScoreInput(e.target.value)}
+                      />
+                      <Button
+                        type="submit"
+                        variant="primary"
+                        isLoading={setCustomResult.isPending}
+                      >
+                        Guardar
+                      </Button>
+                    </form>
                   )}
                 </li>
               ))}
