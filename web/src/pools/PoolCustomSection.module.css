@@ -129,6 +129,7 @@
 
 .resultForm {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   width: 100%;
@@ -147,4 +148,9 @@
   font: var(--text-points);
   font-variant-numeric: tabular-nums;
   text-align: center;
+}
+
+.scoreInput:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
