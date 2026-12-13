@@ -29,7 +29,8 @@ public sealed class AdminTeamsController(
                 t.Code,
                 t.Color,
                 t.IsArchived,
-                db.Matches.Any(m => m.HomeTeamId == t.Id || m.AwayTeamId == t.Id)))
+                db.Matches.Any(m => m.HomeTeamId == t.Id || m.AwayTeamId == t.Id),
+                t.CrestETag == null ? null : $"/api/teams/{t.Id}/crest?v={t.CrestETag}"))
             .ToListAsync(cancellationToken);
 
         return Ok(teams);
@@ -148,6 +149,93 @@ public sealed class AdminTeamsController(
         var hasMatches = await db.Matches
             .AnyAsync(m => m.HomeTeamId == id || m.AwayTeamId == id, cancellationToken);
 
-        return Ok(new TeamResponse(team.Id, team.Name, team.Code, team.Color, team.IsArchived, hasMatches));
+        return Ok(new TeamResponse(
+            team.Id,
+            team.Name,
+            team.Code,
+            team.Color,
+            team.IsArchived,
+            hasMatches,
+            team.CrestETag is null ? null : $"/api/teams/{team.Id}/crest?v={team.CrestETag}"));
+    }
+
+    [HttpPost("{id:guid}/crest")]
+    [RequestSizeLimit(256 * 1024)]
+    public async Task<IActionResult> UploadCrest(
+        Guid id,
+        IFormFile? file,
+        CancellationToken cancellationToken)
+    {
+        var team = await db.Teams.SingleOrDefaultAsync(t => t.Id == id, cancellationToken);
+        if (team is null)
+        {
+            return CompetitionErrors.TeamNotFound.ToProblemResult(HttpContext);
+        }
+
+        if (file is null || file.Length == 0)
+        {
+            return TeamCrestValidator.Empty.ToProblemResult(HttpContext);
+        }
+
+        if (file.Length > TeamCrest.MaxSizeBytes)
+        {
+            return TeamCrestValidator.TooLarge.ToProblemResult(HttpContext);
+        }
+
+        await using var ms = new MemoryStream((int)file.Length);
+        await file.CopyToAsync(ms, cancellationToken);
+        var bytes = ms.ToArray();
+
+        var now = timeProvider.GetUtcNow();
+        var existing = await db.TeamCrests.SingleOrDefaultAsync(c => c.TeamId == id, cancellationToken);
+        string etag;
+
+        if (existing is null)
+        {
+            var created = TeamCrest.Create(id, bytes, now);
+            if (created.IsFailure)
+            {
+                return created.Error!.ToProblemResult(HttpContext);
+            }
+
+            db.TeamCrests.Add(created.Value);
+            etag = created.Value.ETag;
+        }
+        else
+        {
+            var updated = existing.Update(bytes, now);
+            if (updated.IsFailure)
+            {
+                return updated.Error!.ToProblemResult(HttpContext);
+            }
+
+            etag = existing.ETag;
+        }
+
+        team.SetCrest(etag);
+        await db.SaveChangesAsync(cancellationToken);
+
+        return Ok(new UploadTeamCrestResponse($"/api/teams/{id}/crest?v={etag}"));
+    }
+
+    [HttpDelete("{id:guid}/crest")]
+    public async Task<IActionResult> DeleteCrest(Guid id, CancellationToken cancellationToken)
+    {
+        var team = await db.Teams.SingleOrDefaultAsync(t => t.Id == id, cancellationToken);
+        if (team is null)
+        {
+            return CompetitionErrors.TeamNotFound.ToProblemResult(HttpContext);
+        }
+
+        var existing = await db.TeamCrests.SingleOrDefaultAsync(c => c.TeamId == id, cancellationToken);
+        if (existing is not null)
+        {
+            db.TeamCrests.Remove(existing);
+        }
+
+        team.ClearCrest();
+        await db.SaveChangesAsync(cancellationToken);
+
+        return NoContent();
     }
 }

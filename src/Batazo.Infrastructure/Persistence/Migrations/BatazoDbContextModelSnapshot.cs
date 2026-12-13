@@ -333,6 +333,11 @@ namespace Batazo.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<string>("CrestETag")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("crest_e_tag");
+
                     b.Property<string>("ExternalId")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
@@ -362,6 +367,39 @@ namespace Batazo.Infrastructure.Persistence.Migrations
                         .HasFilter("external_provider IS NOT NULL AND external_id IS NOT NULL");
 
                     b.ToTable("teams", (string)null);
+                });
+
+            modelBuilder.Entity("Batazo.Domain.Competitions.TeamCrest", b =>
+                {
+                    b.Property<Guid>("TeamId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("team_id");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("content_type");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("data");
+
+                    b.Property<string>("ETag")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("e_tag");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("TeamId")
+                        .HasName("pk_team_crests");
+
+                    b.ToTable("team_crests", (string)null);
                 });
 
             modelBuilder.Entity("Batazo.Domain.Pools.Pool", b =>
@@ -885,6 +923,16 @@ namespace Batazo.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_matchdays_competitions_competition_id");
+                });
+
+            modelBuilder.Entity("Batazo.Domain.Competitions.TeamCrest", b =>
+                {
+                    b.HasOne("Batazo.Domain.Competitions.Team", null)
+                        .WithOne()
+                        .HasForeignKey("Batazo.Domain.Competitions.TeamCrest", "TeamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_team_crests_teams_team_id");
                 });
 
             modelBuilder.Entity("Batazo.Domain.Pools.Pool", b =>

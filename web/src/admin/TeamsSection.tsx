@@ -18,8 +18,10 @@ import {
   useAdminTeams,
   useCreateTeam,
   useDeleteTeam,
+  useDeleteTeamCrest,
   useUnarchiveTeam,
   useUpdateTeam,
+  useUploadTeamCrest,
   type AdminTeam,
   type SaveTeamInput,
 } from './teamsApi';
@@ -212,10 +214,13 @@ export function TeamsSection() {
   const { data: teams, isPending, isError, error, refetch } = useAdminTeams();
   const deleteTeam = useDeleteTeam();
   const unarchiveTeam = useUnarchiveTeam();
+  const uploadCrest = useUploadTeamCrest();
+  const deleteCrest = useDeleteTeamCrest();
 
   const [editingTeam, setEditingTeam] = useState<AdminTeam | null>(null);
   const [formKey, setFormKey] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
+  const [crestError, setCrestError] = useState<string | null>(null);
   const [teamToDelete, setTeamToDelete] = useState<AdminTeam | null>(null);
 
   if (isPending) {
@@ -271,6 +276,12 @@ export function TeamsSection() {
           </Alert>
         )}
 
+        {crestError && (
+          <Alert tone="danger" title="No pudimos actualizar el escudo">
+            {crestError}
+          </Alert>
+        )}
+
         {teams.length === 0 ? (
           <EmptyState
             title="Todavía no hay equipos"
@@ -291,7 +302,11 @@ export function TeamsSection() {
                 <tr key={team.id}>
                   <td>
                     <div className={styles.teamCell}>
-                      <TeamBadge code={team.code} color={team.color} />
+                      <TeamBadge
+                        code={team.code}
+                        color={team.color}
+                        crestUrl={team.crestUrl}
+                      />
                       <span>{team.name}</span>
                     </div>
                   </td>
@@ -319,6 +334,59 @@ export function TeamsSection() {
                       >
                         Editar
                       </Button>
+                      <label className={styles.uploadLabel}>
+                        <span>
+                          {team.crestUrl ? 'Cambiar escudo' : 'Escudo'}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          className={styles.hiddenFileInput}
+                          aria-label={`Subir escudo de ${team.name}`}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            if (!file) {
+                              return;
+                            }
+                            setNotice(null);
+                            setCrestError(null);
+                            uploadCrest.mutate(
+                              { id: team.id, file },
+                              {
+                                onSuccess: () =>
+                                  setNotice(
+                                    `Escudo de "${team.name}" actualizado.`,
+                                  ),
+                                onError: (err) =>
+                                  setCrestError(
+                                    getErrorMessage(err).description,
+                                  ),
+                              },
+                            );
+                          }}
+                        />
+                      </label>
+                      {team.crestUrl && (
+                        <Button
+                          variant="secondary"
+                          isLoading={deleteCrest.isPending}
+                          onClick={() => {
+                            setNotice(null);
+                            setCrestError(null);
+                            deleteCrest.mutate(team.id, {
+                              onSuccess: () =>
+                                setNotice(
+                                  `Se quitó el escudo de "${team.name}".`,
+                                ),
+                              onError: (err) =>
+                                setCrestError(getErrorMessage(err).description),
+                            });
+                          }}
+                        >
+                          Quitar escudo
+                        </Button>
+                      )}
                       {team.isArchived ? (
                         <Button
                           variant="secondary"

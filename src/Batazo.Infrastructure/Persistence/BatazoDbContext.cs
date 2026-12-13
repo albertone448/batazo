@@ -16,6 +16,8 @@ public class BatazoDbContext(DbContextOptions<BatazoDbContext> options)
 
     public DbSet<Team> Teams => Set<Team>();
 
+    public DbSet<TeamCrest> TeamCrests => Set<TeamCrest>();
+
     public DbSet<Competition> Competitions => Set<Competition>();
 
     public DbSet<CompetitionTeam> CompetitionTeams => Set<CompetitionTeam>();
