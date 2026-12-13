@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiFetch } from '../api/client';
+import { apiFetch, apiFetchNoContent } from '../api/client';
 
 export type AdminTeam = {
   id: string;
@@ -8,6 +8,7 @@ export type AdminTeam = {
   color: string;
   isArchived: boolean;
   hasMatches: boolean;
+  crestUrl: string | null;
 };
 
 export type SaveTeamInput = {
@@ -80,6 +81,38 @@ export function useUnarchiveTeam() {
     mutationFn: (id: string) =>
       apiFetch<AdminTeam>(`/api/admin/teams/${id}/unarchive`, {
         method: 'POST',
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ADMIN_TEAMS_QUERY_KEY });
+    },
+  });
+}
+
+export function useUploadTeamCrest() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, file }: { id: string; file: File }) => {
+      const formData = new FormData();
+      formData.append('file', file);
+      return apiFetch<{ crestUrl: string }>(`/api/admin/teams/${id}/crest`, {
+        method: 'POST',
+        body: formData,
+      });
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ADMIN_TEAMS_QUERY_KEY });
+    },
+  });
+}
+
+export function useDeleteTeamCrest() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) =>
+      apiFetchNoContent(`/api/admin/teams/${id}/crest`, {
+        method: 'DELETE',
       }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ADMIN_TEAMS_QUERY_KEY });
