@@ -82,18 +82,20 @@ export function PoolStandingsSection({ poolId }: PoolStandingsSectionProps) {
         <Table caption={`Tabla de posiciones: ${activeMatchdayName}`}>
           <thead>
             <tr>
-              <th scope="col">Pos.</th>
+              <th scope="col" className={styles.posCell}>
+                Pos.
+              </th>
               <th scope="col">Jugador</th>
-              <th scope="col" className={styles.numHeader}>
+              <th scope="col" data-numeric className={styles.numCol}>
                 Pts
               </th>
-              <th scope="col" className={styles.numHeader}>
+              <th scope="col" data-numeric className={styles.numCol}>
                 Exactos
               </th>
-              <th scope="col" className={styles.numHeader}>
+              <th scope="col" data-numeric className={styles.numCol}>
                 Dif.
               </th>
-              <th scope="col" className={styles.numHeader}>
+              <th scope="col" data-numeric className={styles.numCol}>
                 Pron.
               </th>
             </tr>
@@ -115,10 +117,18 @@ export function PoolStandingsSection({ poolId }: PoolStandingsSectionProps) {
                     )}
                   </span>
                 </td>
-                <td className={styles.pointsCell}>{row.points}</td>
-                <td className={styles.numCell}>{row.exactCount}</td>
-                <td className={styles.numCell}>{row.differenceCount}</td>
-                <td className={styles.numCell}>{row.predictedCount}</td>
+                <td data-numeric className={styles.pointsCell}>
+                  {row.points}
+                </td>
+                <td data-numeric className={styles.numCol}>
+                  {row.exactCount}
+                </td>
+                <td data-numeric className={styles.numCol}>
+                  {row.differenceCount}
+                </td>
+                <td data-numeric className={styles.numCol}>
+                  {row.predictedCount}
+                </td>
               </tr>
             ))}
           </tbody>
