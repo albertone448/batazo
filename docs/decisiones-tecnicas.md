@@ -1,3 +1,9 @@
+---
+title: Registro de decisiones técnicas (ADR)
+slug: decisiones-tecnicas
+description: Decisiones técnicas vigentes de Batazo (DT-01 a DT-36) en español e inglés con contexto, decisión, motivo y consecuencias.
+---
+
 # Registro de decisiones técnicas
 
 [Español](#espanol) · [English](#english)
