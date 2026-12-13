@@ -64,14 +64,16 @@ Todas las tablas y columnas usan `snake_case` (incluidas las tablas de ASP.NET C
 
 - **Identidad y seguridad:** `asp_net_users`, `asp_net_roles`, `asp_net_user_roles` y `data_protection_keys` (anillo de claves compartido para que cookies y tokens antiforgery sobrevivan a reinicios de contenedor, [DT-25](./decisiones-tecnicas.md#dt-25)).
 - **Competiciones y calendario:**
-  - `teams`: catálogo global con `code` (2 a 5 alfanuméricos en mayúsculas), `color` (`#RRGGBB`), `is_archived` e índice único parcial `(external_provider, external_id)`.
-  - `competitions`: competiciones manuales o automáticas con `is_archived` e índice único parcial externo.
+  - `teams`: catálogo global (y equipos privados con `owner_competition_id` para quinielas libres) con `code` (2 a 5 alfanuméricos en mayúsculas), `color` (`#RRGGBB`), `crest_etag`, `is_archived` e índice único parcial `(external_provider, external_id)`.
+  - `team_crests`: escudos binarios (`bytea` <= 200 KB, PNG/JPG/WebP validados por magic bytes) separados de `teams` para evitar lecturas binarias en listados, servidos con `ETag` y `304 Not Modified` ([DT-39](./decisiones-tecnicas.md#dt-39)).
+  - `competitions`: competiciones manuales, automáticas o privadas (`is_custom = true` para quinielas libres) con `is_archived` e índice único parcial externo.
   - `competition_teams`: tabla puente con PK `(competition_id, team_id)` e índice único `(competition_id, team_code)` para impedir códigos repetidos dentro de la misma competición.
   - `matchdays`: secuencia única ordenada `(competition_id, "order")` que soporta jornadas numeradas y jornadas especiales con nombre libre.
   - `matches`: partidos con `kickoff_at` UTC, `status`, bandera irreversible `has_started`, `home_score`/`away_score`, `is_manual_override`, restricciones `CHECK` (`home_team_id <> away_team_id` y marcadores no negativos) y concurrencia optimista mediante la columna de sistema `xmin` (`Match.Version`).
   - `match_audit_logs`: bitácora inmutable de cambios de marcador, estado y horario de partidos (`previous_*` / `new_*`, origen `Manual` o `Sync`, responsable y fecha UTC), escrita en la misma transacción que cada cambio.
 - **Quinielas y predicciones:**
-  - `pools`: quiniela asociada a una competición y a un único `admin_user_id`, con `invite_code` único de 8 dígitos (CSPRNG) y reglas de puntaje (`exact_points`, `difference_points`, `outcome_points`) protegidas por `CHECK (outcome_points >= 0 AND difference_points >= outcome_points AND exact_points >= difference_points)`.
+  - `pools`: quiniela asociada a una competición y a un único `admin_user_id`, con `invite_code` único de 8 dígitos (CSPRNG), `finalized_at` para modo solo lectura y reglas de puntaje (`exact_points`, `difference_points`, `outcome_points`) protegidas por `CHECK (outcome_points >= 0 AND difference_points >= outcome_points AND exact_points >= difference_points)`.
+  - `pool_final_standings`: copia congelada de la tabla final `(pool_id, user_id)` creada al finalizar la quiniela y eliminada si se reabre ([DT-39](./decisiones-tecnicas.md#dt-39)).
   - `pool_members`: PK compuesta `(pool_id, user_id)` y `joined_at`.
   - `pool_membership_audits`: registro de salidas (`Left`) y expulsiones (`Removed`) con actor y fecha UTC.
   - `predictions`: índice único `(user_id, pool_id, match_id)`, `CHECK` de goles entre `0` y `20`, `points`/`hit_type` preparados para el recálculo de puntaje, `created_at` y `updated_at`.

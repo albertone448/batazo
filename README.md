@@ -20,6 +20,7 @@ Desplegada en [batazo.onrender.com](https://batazo.onrender.com). Están impleme
 - **Equipos, competiciones y partidos:** catálogo global de equipos, competiciones con inscripción de equipos, jornadas numeradas y especiales, CRUD de partidos con concurrencia optimista (`xmin`) y vista de administración por jornada.
 - **Quinielas y predicciones:** creación de quinielas con reglas fijas (5-3-1 por defecto) y código CSPRNG de 8 dígitos, unión por código o enlace (`/unirse/:code`), autorización global fail-closed por quiniela (`PoolAccessFilter`), gestión de miembros con bitácora, pronósticos en lote por jornada con cierre validado en el servidor y visibilidad de pronósticos ajenos solo en partidos finalizados.
 - **Resultados, puntaje y tabla:** carga y corrección de resultados oficiales con bitácora (`match_audit_logs`), transiciones de estado y reprogramación en una transacción, motor de puntaje determinista (5-3-1 o personalizado) con recálculo idempotente, tabla general y por jornada con desempates (`1, 1, 3`) en una sola consulta proyectada, y checklist de lanzamiento.
+- **Calidad y funcionalidades de Fase 2:** suite completa de pruebas de integración PostgreSQL (Testcontainers) cubriendo cuentas, concurrencia, autorización, cierre exacto y puntaje; CI con caché de NuGet y build multi-etapa Docker; despliegue continuo con migraciones SQL idempotentes (`DT-38`); importación atómica de partidos por CSV; escudos de equipos con validación de magic bytes y caché `ETag`; quinielas libres con equipos globales o propios y resultados por su administrador; y cierre/reapertura de quinielas con tabla final congelada.
 
 ### Stack tecnológico
 
@@ -114,7 +115,7 @@ Cuando la CI en `main` pasa en verde, Render construye el [`Dockerfile`](./Docke
 - [Desarrollo local](./docs/local-development.md)
 - [Entorno de desarrollo (prerequisitos en Ubuntu 24.04)](./docs/entorno-de-desarrollo.md)
 - [CI/CD y despliegue](./docs/ci-cd-and-deployment.md)
-- [Registro de decisiones técnicas (DT-01 a DT-38)](./docs/decisiones-tecnicas.md)
+- [Registro de decisiones técnicas (DT-01 a DT-39)](./docs/decisiones-tecnicas.md)
 - [Runbook y solución de problemas](./docs/runbook-and-troubleshooting.md)
 - [Checklist de lanzamiento y operación inicial](./docs/launch-checklist.md)
 
@@ -142,6 +143,7 @@ Deployed at [batazo.onrender.com](https://batazo.onrender.com). All four stages 
 - **Teams, competitions & matches:** global team catalog, competitions with team enrollment, numbered and special matchdays, match CRUD with PostgreSQL `xmin` optimistic concurrency and matchday admin view.
 - **Pools & predictions:** private pools with fixed scoring rules (5-3-1 default) and CSPRNG 8-digit invite codes, joining by code or link (`/unirse/:code`), fail-closed global per-pool authorization (`PoolAccessFilter`), member management with audit logs, batch matchday predictions with server-enforced kickoff locks and others' predictions visible only on finished matches.
 - **Results, scoring & standings:** official result entry and corrections with audit log (`match_audit_logs`), transactional status transitions and rescheduling, pure deterministic scoring engine (5-3-1 or custom) with idempotent recalculation, overall and per-matchday standings with `1, 1, 3` tie-breaking in a single projected query, and launch readiness checklist.
+- **Phase 2 quality & features:** full PostgreSQL integration test suite (Testcontainers) covering accounts, concurrency, authorization, exact kickoff locks and scoring; CI with NuGet cache and multi-stage Docker build; continuous deployment with idempotent SQL migrations (`TD-38`); atomic CSV match import; team crests with magic-byte validation and `ETag` caching; free custom pools mixing global and private teams with pool-admin results; and pool finalization/reopening with frozen standings snapshots.
 
 ### Tech stack
 
@@ -174,7 +176,7 @@ Full Docker alternative (`http://localhost:8080`): `docker compose --profile app
 - [Local development](./docs/local-development.md) (Spanish)
 - [Development environment setup](./docs/entorno-de-desarrollo.md) (Spanish)
 - [CI/CD and deployment](./docs/ci-cd-and-deployment.md) (Spanish)
-- [Technical Decision Records (TD-01 to TD-38)](./docs/decisiones-tecnicas.md#english)
+- [Technical Decision Records (TD-01 to TD-39)](./docs/decisiones-tecnicas.md#english)
 - [Runbook and troubleshooting](./docs/runbook-and-troubleshooting.md) (Spanish)
 - [Launch checklist and initial operations](./docs/launch-checklist.md) (Spanish)
 
