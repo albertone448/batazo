@@ -80,6 +80,12 @@ export type SetMatchResultPayload = {
   version: number;
 };
 
+export type ChangeMatchStatusPayload = {
+  action: 'Start' | 'Suspend' | 'Cancel' | 'Reschedule';
+  newKickoffAt?: string;
+  version: number;
+};
+
 export function adminCompetitionMatchesKey(competitionId: string) {
   return ['admin', 'competitions', competitionId, 'matches'] as const;
 }
@@ -192,6 +198,29 @@ export function useSetMatchResult(competitionId: string) {
       payload: SetMatchResultPayload;
     }) =>
       apiFetch<AdminMatchItem>(`/api/admin/matches/${matchId}/result`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: adminCompetitionMatchesKey(competitionId),
+      });
+      void queryClient.invalidateQueries({ queryKey: ['pools'] });
+    },
+  });
+}
+
+export function useChangeMatchStatus(competitionId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      matchId,
+      payload,
+    }: {
+      matchId: string;
+      payload: ChangeMatchStatusPayload;
+    }) =>
+      apiFetch<AdminMatchItem>(`/api/admin/matches/${matchId}/status`, {
         method: 'POST',
         body: JSON.stringify(payload),
       }),
