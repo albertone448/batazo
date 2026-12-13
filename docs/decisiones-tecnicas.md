@@ -56,6 +56,7 @@ Cada entrada tiene el mismo formato: contexto, decisión, por qué y consecuenci
 | [DT-34](#dt-34) | Esquema de competiciones, concurrencia con xmin y retiro de pings | 5 dic 2026 |
 | [DT-35](#dt-35) | Modelo de quinielas, códigos CSPRNG y detección de violaciones únicas | 6 dic 2026 |
 | [DT-36](#dt-36) | Autorización global por recurso en quinielas (`PoolAccessFilter`) | 6 dic 2026 |
+| [DT-37](#dt-37) | Bitácora transaccional de partidos y recálculo idempotente de puntos | 13 dic 2026 |
 
 <a id="dt-01"></a>
 
@@ -1048,6 +1049,29 @@ web/                      (React, fuera de la solución .NET)
 
 [Volver arriba](#registro-de-decisiones-técnicas)
 
+<a id="dt-37"></a>
+
+### DT-37 · Bitácora transaccional de partidos y recálculo idempotente de puntos
+
+**Contexto.** F1-35 a F1-39 requieren registrar cada cambio de marcador, estado o fecha de un partido junto con su origen (`Manual` o `Sync`) y responsable, y recalcular los puntos de todas las quinielas afectadas sin dejar estados intermedios inconsistentes.
+
+**Decisión.**
+
+- **Tabla `match_audit_logs` (`MatchAuditLog`):** almacena instantáneas `previous_*` y `new_*` (estado, marcadores y `kickoff_at`), `source` (`Manual` / `Sync`), `performed_by_user_id` (nulo en sincronización automática) y `occurred_at` UTC, con índice `(match_id, occurred_at)`.
+- **Misma transacción:** cualquier cambio oficial de resultado, corrección de marcador o transición de estado actualiza el `Match` (con concurrencia optimista `xmin`), inserta la fila en `match_audit_logs` y recalcula desde cero las predicciones del partido en todas las quinielas dentro de la misma transacción de PostgreSQL.
+- **Recálculo idempotente desde cero:** `ScoringCalculator` (función pura) evalúa cada predicción contra las `ScoringRules` de su quiniela; si el partido está `Finished`, guarda `Points` y `HitType`; en cualquier otro estado (`Suspended`, `Cancelled`, `Scheduled`, `InPlay`) los limpia a `null`.
+
+**Por qué.**
+
+- Recalcular desde cero en la misma transacción elimina deltas acumulativos frágiles y garantiza que corregir un resultado dos veces o re-ejecutar el recálculo produzca exactamente los mismos puntos.
+- Guardar instantáneas antes/después en `match_audit_logs` da trazabilidad completa ante reclamos en una quiniela.
+
+**Consecuencias.**
+
+- Ningún cambio de marcador o estado puede ejecutarse fuera de una transacción que incluya auditoría y recálculo.
+
+[Volver arriba](#registro-de-decisiones-técnicas)
+
 ---
 
 <a id="english"></a>
@@ -1098,6 +1122,7 @@ Every entry follows the same format: context, decision, rationale and consequenc
 | [TD-34](#td-34) | Competitions schema, xmin optimistic concurrency and pings removal | Dec 5, 2026 |
 | [TD-35](#td-35) | Pools model, CSPRNG invite codes and unique violation helper | Dec 6, 2026 |
 | [TD-36](#td-36) | Global per-pool resource authorization (`PoolAccessFilter`) | Dec 6, 2026 |
+| [TD-37](#td-37) | Transactional match audit log and idempotent scoring recalculation | Dec 13, 2026 |
 
 <a id="td-01"></a>
 
@@ -2078,5 +2103,27 @@ web/                      (React, outside the .NET solution)
 **Consequences.**
 
 - All pool-scoped routes must use the `{poolId:guid}` route parameter name.
+
+[Back to top](#registro-de-decisiones-técnicas)
+
+<a id="td-37"></a>
+
+### TD-37 · Transactional match audit log and idempotent scoring recalculation
+
+**Context.** F1-35 through F1-39 require auditing every match score, status or kickoff change with source (`Manual`/`Sync`) and actor, and recalculating points across all affected pools without partial states.
+
+**Decision.**
+
+- **`match_audit_logs` (`MatchAuditLog`):** stores before/after snapshots (status, scores, kickoff), `source`, nullable `performed_by_user_id` and UTC `occurred_at`, indexed by `(match_id, occurred_at)`.
+- **Single PostgreSQL transaction:** every result entry, score correction or status transition updates `Match` (with `xmin` optimistic concurrency), appends a `MatchAuditLog` row and recalculates all predictions for that match across all pools inside one transaction.
+- **Idempotent full recalculation:** `ScoringCalculator` computes `Points` and `HitType` from scratch using each pool's `ScoringRules` when `Finished`, or clears them to `null` otherwise.
+
+**Rationale.**
+
+- Full transactional recalculation avoids brittle incremental point deltas and guarantees idempotency across score corrections.
+
+**Consequences.**
+
+- All match result and status mutations must run inside a transaction covering the match update, audit log and score recalculation.
 
 [Back to top](#registro-de-decisiones-técnicas)
