@@ -9,8 +9,12 @@ public sealed record CreatePoolRequest
     [StringLength(Pool.NameMaxLength, ErrorMessage = "El nombre de la quiniela no puede tener más de 100 caracteres.")]
     public string Name { get; init; } = string.Empty;
 
-    [Required(ErrorMessage = "La competición es obligatoria.")]
-    public Guid CompetitionId { get; init; }
+    public Guid? CompetitionId { get; init; }
+
+    public bool IsCustom { get; init; }
+
+    [StringLength(120, ErrorMessage = "El nombre de la competición privada no puede tener más de 120 caracteres.")]
+    public string? CustomCompetitionName { get; init; }
 
     public int ExactPoints { get; init; } = ScoringRules.DefaultExactPoints;
 

@@ -30,7 +30,8 @@ public sealed record PoolDetailResponse(
     string? InviteCode,
     int MemberCount,
     ScoringRulesResponse ScoringRules,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    bool IsCustomCompetition = false);
 
 public sealed record JoinPoolResponse(
     Guid PoolId,

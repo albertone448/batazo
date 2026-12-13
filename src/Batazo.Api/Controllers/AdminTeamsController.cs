@@ -21,6 +21,7 @@ public sealed class AdminTeamsController(
     {
         var teams = await db.Teams
             .AsNoTracking()
+            .Where(t => t.OwnerCompetitionId == null)
             .OrderBy(t => t.IsArchived)
             .ThenBy(t => t.Name)
             .Select(t => new TeamResponse(

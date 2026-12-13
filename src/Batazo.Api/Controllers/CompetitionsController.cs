@@ -17,7 +17,7 @@ public sealed class CompetitionsController(BatazoDbContext db) : ControllerBase
     {
         var items = await db.Competitions
             .AsNoTracking()
-            .Where(c => !c.IsArchived)
+            .Where(c => !c.IsArchived && !c.IsCustom)
             .OrderByDescending(c => c.CreatedAt)
             .Select(c => new ActiveCompetitionOptionResponse(c.Id, c.Name, c.Season))
             .ToListAsync(cancellationToken);
