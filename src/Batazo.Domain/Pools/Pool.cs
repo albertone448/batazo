@@ -24,6 +24,10 @@ public sealed class Pool
 
     public DateTimeOffset CreatedAt { get; private set; }
 
+    public DateTimeOffset? FinalizedAt { get; private set; }
+
+    public bool IsFinalized => FinalizedAt.HasValue;
+
     public static Result<Pool> Create(
         string name,
         Guid competitionId,
@@ -72,4 +76,8 @@ public sealed class Pool
         InviteCode = normalizedCode;
         return Result.Success();
     }
+
+    public void Finalize(DateTimeOffset finalizedAt) => FinalizedAt = finalizedAt.ToUniversalTime();
+
+    public void Reopen() => FinalizedAt = null;
 }

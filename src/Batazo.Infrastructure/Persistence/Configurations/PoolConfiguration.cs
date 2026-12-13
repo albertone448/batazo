@@ -30,6 +30,11 @@ public sealed class PoolConfiguration : IEntityTypeConfiguration<Pool>
         builder.Property(p => p.CreatedAt)
             .IsRequired();
 
+        builder.Property(p => p.FinalizedAt)
+            .HasColumnType("timestamp with time zone");
+
+        builder.Ignore(p => p.IsFinalized);
+
         builder.OwnsOne(p => p.ScoringRules, sr =>
         {
             sr.Property(r => r.ExactPoints).HasColumnName("exact_points").IsRequired();

@@ -34,6 +34,8 @@ public class BatazoDbContext(DbContextOptions<BatazoDbContext> options)
 
     public DbSet<PoolMembershipAudit> PoolMembershipAudits => Set<PoolMembershipAudit>();
 
+    public DbSet<PoolFinalStanding> PoolFinalStandings => Set<PoolFinalStanding>();
+
     public DbSet<Prediction> Predictions => Set<Prediction>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
