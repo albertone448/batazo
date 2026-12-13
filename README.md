@@ -1,5 +1,7 @@
 # Batazo
 
+[![CI](https://github.com/albertone448/batazo/actions/workflows/ci.yml/badge.svg)](https://github.com/albertone448/batazo/actions/workflows/ci.yml)
+
 [Español](#espanol) · [English](#english)
 
 <a id="espanol"></a>
