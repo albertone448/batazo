@@ -5,6 +5,7 @@ import {
   useCreateMatch,
   useCreateMatchday,
   useDeleteMatch,
+  useSetMatchResult,
   useUpdateMatch,
   type AdminCompetitionTeamOption,
   type AdminMatchItem,
@@ -71,6 +72,7 @@ export function AdminCompetitionMatchesPage() {
   const createMatch = useCreateMatch(competitionId ?? '');
   const updateMatch = useUpdateMatch(competitionId ?? '');
   const deleteMatch = useDeleteMatch(competitionId ?? '');
+  const setMatchResult = useSetMatchResult(competitionId ?? '');
 
   const [selectedMatchdayId, setSelectedMatchdayId] = useState<string | null>(
     null,
@@ -83,6 +85,7 @@ export function AdminCompetitionMatchesPage() {
     'closed',
   );
   const [editingMatch, setEditingMatch] = useState<AdminMatchItem | null>(null);
+  const [resultMatch, setResultMatch] = useState<AdminMatchItem | null>(null);
   const [deletingMatch, setDeletingMatch] = useState<AdminMatchItem | null>(
     null,
   );
@@ -440,6 +443,19 @@ export function AdminCompetitionMatchesPage() {
                     </div>
 
                     <div className={styles.matchActions}>
+                      {match.status !== 'Cancelled' && (
+                        <Button
+                          variant="secondary"
+                          onClick={() => {
+                            setActionError(null);
+                            setResultMatch(match);
+                          }}
+                        >
+                          {match.status === 'Finished'
+                            ? 'Corregir resultado'
+                            : 'Ingresar resultado'}
+                        </Button>
+                      )}
                       {match.canEditOrDelete ? (
                         <>
                           <Button
@@ -462,6 +478,32 @@ export function AdminCompetitionMatchesPage() {
                         </span>
                       )}
                     </div>
+
+                    {resultMatch?.id === match.id && (
+                      <MatchResultForm
+                        key={`${match.id}-${match.version}`}
+                        match={match}
+                        isSaving={setMatchResult.isPending}
+                        onCancel={() => setResultMatch(null)}
+                        onSave={(homeScore, awayScore, onError) => {
+                          setMatchResult.mutate(
+                            {
+                              matchId: match.id,
+                              payload: {
+                                homeScore,
+                                awayScore,
+                                version: match.version,
+                              },
+                            },
+                            {
+                              onSuccess: () => setResultMatch(null),
+                              onError: (err) =>
+                                onError(getErrorMessage(err).description),
+                            },
+                          );
+                        }}
+                      />
+                    )}
                   </li>
                 );
               })}
@@ -751,5 +793,89 @@ function MatchFormCard({
         }}
       />
     </Card>
+  );
+}
+
+function MatchResultForm({
+  match,
+  isSaving,
+  onCancel,
+  onSave,
+}: {
+  match: AdminMatchItem;
+  isSaving: boolean;
+  onCancel: () => void;
+  onSave: (
+    homeScore: number,
+    awayScore: number,
+    onError: (msg: string) => void,
+  ) => void;
+}) {
+  const [home, setHome] = useState(
+    match.homeScore !== null ? String(match.homeScore) : '',
+  );
+  const [away, setAway] = useState(
+    match.awayScore !== null ? String(match.awayScore) : '',
+  );
+  const [error, setError] = useState<string | null>(null);
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    const h = Number.parseInt(home, 10);
+    const a = Number.parseInt(away, 10);
+    if (
+      Number.isNaN(h) ||
+      Number.isNaN(a) ||
+      h < 0 ||
+      a < 0 ||
+      h > 99 ||
+      a > 99
+    ) {
+      setError('Ingresa marcadores válidos entre 0 y 99.');
+      return;
+    }
+    onSave(h, a, setError);
+  }
+
+  return (
+    <form noValidate onSubmit={handleSubmit} className={styles.inlineForm}>
+      {error && (
+        <Alert tone="danger" title="No pudimos guardar el resultado">
+          {error}
+        </Alert>
+      )}
+      <div className={styles.inlineField}>
+        <TextField
+          label={`Goles ${match.homeTeamName}`}
+          inputMode="numeric"
+          value={home}
+          onChange={(e) =>
+            setHome(e.target.value.replace(/\D/g, '').slice(0, 2))
+          }
+        />
+      </div>
+      <div className={styles.inlineField}>
+        <TextField
+          label={`Goles ${match.awayTeamName}`}
+          inputMode="numeric"
+          value={away}
+          onChange={(e) =>
+            setAway(e.target.value.replace(/\D/g, '').slice(0, 2))
+          }
+        />
+      </div>
+      <Button type="submit" variant="secondary" isLoading={isSaving}>
+        Guardar resultado
+      </Button>
+      <Button
+        type="button"
+        variant="secondary"
+        disabled={isSaving}
+        onClick={onCancel}
+      >
+        Cancelar
+      </Button>
+    </form>
   );
 }

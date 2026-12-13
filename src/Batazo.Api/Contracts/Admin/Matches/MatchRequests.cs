@@ -42,3 +42,14 @@ public sealed record UpdateMatchRequest
 
     public uint Version { get; init; }
 }
+
+public sealed record SetMatchResultRequest
+{
+    [Range(0, 99, ErrorMessage = "Los goles del local deben ser un número entre 0 y 99.")]
+    public int HomeScore { get; init; }
+
+    [Range(0, 99, ErrorMessage = "Los goles del visitante deben ser un número entre 0 y 99.")]
+    public int AwayScore { get; init; }
+
+    public uint Version { get; init; }
+}
