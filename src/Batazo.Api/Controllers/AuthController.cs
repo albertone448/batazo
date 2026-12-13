@@ -4,12 +4,14 @@ using Batazo.Api.Contracts.Auth;
 using Batazo.Api.Security;
 using Batazo.Domain.Notifications;
 using Batazo.Infrastructure.Identity;
+using Batazo.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace Batazo.Api.Controllers;
@@ -40,7 +42,26 @@ public sealed class AuthController(
             Email = request.Email,
         };
 
-        var result = await userManager.CreateAsync(user, request.Password);
+        IdentityResult result;
+        try
+        {
+            result = await userManager.CreateAsync(user, request.Password);
+        }
+        catch (DbUpdateException ex) when (PostgresErrorHelper.IsUniqueViolation(ex))
+        {
+            // Two concurrent requests passed Identity's pre-check and hit the unique index in PostgreSQL.
+            var field = PostgresErrorHelper.IsUniqueViolation(ex, "EmailIndex")
+                ? "email"
+                : PostgresErrorHelper.IsUniqueViolation(ex, "UserNameIndex")
+                    ? "username"
+                    : string.Empty;
+            var message = field == "email"
+                ? "Ya existe una cuenta con este correo."
+                : "Ese nombre de usuario ya está en uso.";
+
+            ModelState.AddModelError(field, message);
+            return ValidationProblem(ModelState);
+        }
 
         if (!result.Succeeded)
         {

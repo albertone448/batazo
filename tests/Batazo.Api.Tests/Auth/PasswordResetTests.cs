@@ -2,7 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.RegularExpressions;
 using Batazo.Api.Tests.Infrastructure;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Batazo.Api.Tests.Auth;
 
@@ -105,6 +107,52 @@ public sealed partial class PasswordResetTests(BatazoWebApplicationFactory facto
 
         var newLogin = await AuthTestHelpers.LoginAsync(anonClient, "reset@example.com", newPassword);
         Assert.Equal(HttpStatusCode.NoContent, newLogin.StatusCode);
+    }
+
+    [Fact]
+    public async Task ResetPassword_rejects_expired_token()
+    {
+        // DataProtectorTokenProvider uses DateTimeOffset.UtcNow directly; override lifespan
+        // to 1 ms on a scoped factory so the real expiration path runs deterministically.
+        using var expiredFactory = Factory.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureServices(services =>
+            {
+                services.Configure<DataProtectionTokenProviderOptions>(options =>
+                {
+                    options.TokenLifespan = TimeSpan.FromMilliseconds(1);
+                });
+            });
+        });
+
+        using var client = expiredFactory.CreateClient(new()
+        {
+            AllowAutoRedirect = false,
+            HandleCookies = true,
+        });
+
+        await AuthTestHelpers.RegisterAndSignInAsync(client, "vencido@example.com", "vencido_user");
+        await AuthTestHelpers.LogoutAsync(client);
+
+        var forgot = await client.PostAsJsonAsync("/api/auth/forgot-password", new
+        {
+            email = "vencido@example.com",
+        });
+        Assert.Equal(HttpStatusCode.NoContent, forgot.StatusCode);
+
+        var sent = Assert.Single(Factory.EmailSender.SentMessages);
+        var (email, token) = ExtractResetParams(sent.TextBody);
+
+        await Task.Delay(30);
+
+        var reset = await client.PostAsJsonAsync("/api/auth/reset-password", new
+        {
+            email,
+            token,
+            newPassword = "NuevaClaveVencida1!",
+            confirmPassword = "NuevaClaveVencida1!",
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, reset.StatusCode);
     }
 
     private static (string Email, string Token) ExtractResetParams(string textBody)
