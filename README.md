@@ -81,6 +81,7 @@ Ningún secreto real se guarda en el repositorio. Consulta [`.env.example`](./.e
 | `POSTGRES_PASSWORD` | `.env` | Contraseña local obligatoria en Compose | `cambia-esta-contrasena` |
 | `POSTGRES_PORT` | `.env` | Puerto local de PostgreSQL (opcional) | `5432` |
 | `ConnectionStrings:Batazo` / `ConnectionStrings__Batazo` | `user-secrets` (local) / Env (prod) | Cadena de conexión PostgreSQL obligatoria para la API | `Host=localhost;Port=5432;Database=batazo;Username=batazo;Password=ejemplo` |
+| `Database__ApplyMigrationsOnStartup` | Env (prod, opcional) | Aplica migraciones EF Core al arrancar (`true` por defecto; `false` al activar migraciones en CI) | `false` |
 | `ASPNETCORE_ENVIRONMENT` | Variable de entorno | Entorno de ASP.NET Core | `Production` |
 | `PORT` | Render / contenedor | Puerto HTTP del contenedor (por defecto `8080`) | `8080` |
 | `App__PublicBaseUrl` | Env (prod) / `appsettings.Development.json` | URL base pública para construir enlaces en correos | `https://batazo.onrender.com` |
@@ -113,7 +114,7 @@ Cuando la CI en `main` pasa en verde, Render construye el [`Dockerfile`](./Docke
 - [Desarrollo local](./docs/local-development.md)
 - [Entorno de desarrollo (prerequisitos en Ubuntu 24.04)](./docs/entorno-de-desarrollo.md)
 - [CI/CD y despliegue](./docs/ci-cd-and-deployment.md)
-- [Registro de decisiones técnicas (DT-01 a DT-37)](./docs/decisiones-tecnicas.md)
+- [Registro de decisiones técnicas (DT-01 a DT-38)](./docs/decisiones-tecnicas.md)
 - [Runbook y solución de problemas](./docs/runbook-and-troubleshooting.md)
 - [Checklist de lanzamiento y operación inicial](./docs/launch-checklist.md)
 
@@ -173,7 +174,7 @@ Full Docker alternative (`http://localhost:8080`): `docker compose --profile app
 - [Local development](./docs/local-development.md) (Spanish)
 - [Development environment setup](./docs/entorno-de-desarrollo.md) (Spanish)
 - [CI/CD and deployment](./docs/ci-cd-and-deployment.md) (Spanish)
-- [Technical Decision Records (TD-01 to TD-37)](./docs/decisiones-tecnicas.md#english)
+- [Technical Decision Records (TD-01 to TD-38)](./docs/decisiones-tecnicas.md#english)
 - [Runbook and troubleshooting](./docs/runbook-and-troubleshooting.md) (Spanish)
 - [Launch checklist and initial operations](./docs/launch-checklist.md) (Spanish)
 

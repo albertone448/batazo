@@ -35,9 +35,10 @@ El workflow [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) corre auto
 
 ## Despliegue a producción (Render + Neon)
 
-- **Plataforma de aplicación:** Render construye y despliega el [`Dockerfile`](../Dockerfile) automáticamente cuando un cambio llega a `main` y la CI pasa en verde ([DT-15](./decisiones-tecnicas.md#dt-15)).
+- **Plataforma de aplicación:** Render construye y despliega el [`Dockerfile`](../Dockerfile) ([DT-15](./decisiones-tecnicas.md#dt-15)). El job `Deploy` de [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) corre únicamente en `push` a `main` cuando `Backend`, `Frontend`, `Docs` y `Docker` están en verde ([DT-38](./decisiones-tecnicas.md#dt-38)).
 - **Base de datos:** PostgreSQL 18 administrado en Neon ([DT-14](./decisiones-tecnicas.md#dt-14)), conectado por TLS (`SSL Mode=VerifyFull`).
-- **Migraciones:** actualmente las migraciones pendientes se aplican al arrancar la API (`Program.cs`).
+- **Migraciones en pipeline (`DT-38`):** cuando el secreto `NEON_DIRECT_CONNECTION_STRING` (cadena directa de Neon sin `-pooler`) está configurado en GitHub Actions, el job `Deploy` genera `migrations.sql` con `dotnet ef migrations script --idempotent` y lo aplica con `psql -v ON_ERROR_STOP=1` antes de llamar a `RENDER_DEPLOY_HOOK_URL`.
+- **Activación del modo estricto en Render:** una vez configurados `NEON_DIRECT_CONNECTION_STRING` y `RENDER_DEPLOY_HOOK_URL` en GitHub Secrets, desactiva *Auto-Deploy* en Render y define `Database__ApplyMigrationsOnStartup=false` en las variables de entorno de Render (en local y pruebas sigue en `true` por defecto).
 - **Verificación post-despliegue:**
   - `GET https://batazo.onrender.com/health` debe responder `HTTP/2 200` con cuerpo `Healthy` (confirma arranque del proceso y conectividad con Neon).
   - `curl -I https://batazo.onrender.com` debe incluir `strict-transport-security`, `content-security-policy`, `x-frame-options: DENY`, `x-content-type-options: nosniff` y `referrer-policy`.
