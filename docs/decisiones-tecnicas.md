@@ -58,6 +58,7 @@ Cada entrada tiene el mismo formato: contexto, decisión, por qué y consecuenci
 | [DT-36](#dt-36) | Autorización global por recurso en quinielas (`PoolAccessFilter`) | 6 dic 2026 |
 | [DT-37](#dt-37) | Bitácora transaccional de partidos y recálculo idempotente de puntos | 13 dic 2026 |
 | [DT-38](#dt-38) | Migraciones idempotentes en CI y despliegue controlado por Deploy Hook | 13 dic 2026 |
+| [DT-39](#dt-39) | Escudos en tabla separada, equipos híbridos en quinielas libres y tabla final congelada | 13 dic 2026 |
 
 <a id="dt-01"></a>
 
@@ -1099,6 +1100,33 @@ web/                      (React, fuera de la solución .NET)
 
 ---
 
+<a id="dt-39"></a>
+
+### DT-39 · Escudos en tabla separada, equipos híbridos en quinielas libres y tabla final congelada
+
+**Contexto.** La fase 2 introdujo escudos de equipos (F2-08), quinielas libres con partidos propios (F2-09 y F2-10) y cierre/reapertura de quinielas (F2-12).
+
+**Decisión.**
+
+- **Escudos en `team_crests` + `teams.crest_etag`:** el binario (`bytea` <= 200 KB, validado por magic bytes PNG/JPEG/WebP) vive en una tabla 1:1 separada (`team_crests`) mientras `teams.crest_etag` guarda el hash SHA-256 corto para construir URLs con cache-busting (`/api/teams/{id}/crest?v=<etag>`) y soportar `304 Not Modified`.
+- **Quinielas libres con equipos híbridos:** `Competition.IsCustom` aísla las competiciones privadas de las listas globales y `Team.OwnerCompetitionId` permite que el administrador de una quiniela libre reutilice equipos del catálogo global o cree equipos privados visibles únicamente en su quiniela.
+- **Tabla final congelada (`pool_final_standings`):** al finalizar una quiniela, se persiste una instantánea ordenada de la tabla en una transacción junto con `Pool.FinalizedAt`; las correcciones posteriores de partidos no alteran el podio congelado y reabrirla borra la instantánea para volver al cálculo en vivo.
+
+**Por qué.**
+
+- Separar `bytea` evita cargar cientos de kilobytes por fila en cada listado de equipos o partidos.
+- Permitir equipos globales y propios da autonomía total al administrador de la quiniela libre sin contaminar el catálogo global.
+- Congelar la tabla en `pool_final_standings` garantiza resultados inmutables al cerrar un torneo y permite deshacer el cierre sin pérdida de datos.
+
+**Consecuencias.**
+
+- Las consultas globales de equipos y competiciones deben filtrar siempre `OwnerCompetitionId == null` y `!IsCustom`.
+- Todo endpoint de escritura sobre una quiniela rechaza peticiones con `409 pool.finalized` mientras `FinalizedAt != null`.
+
+[Volver arriba](#registro-de-decisiones-técnicas)
+
+---
+
 <a id="english"></a>
 
 ## English
@@ -1149,6 +1177,7 @@ Every entry follows the same format: context, decision, rationale and consequenc
 | [TD-36](#td-36) | Global per-pool resource authorization (`PoolAccessFilter`) | Dec 6, 2026 |
 | [TD-37](#td-37) | Transactional match audit log and idempotent scoring recalculation | Dec 13, 2026 |
 | [TD-38](#td-38) | Idempotent pipeline migrations and Deploy Hook gated releases | Dec 13, 2026 |
+| [TD-39](#td-39) | Separate crest storage, hybrid teams in free pools, and frozen final standings | Dec 13, 2026 |
 
 <a id="td-01"></a>
 
@@ -2174,5 +2203,32 @@ web/                      (React, outside the .NET solution)
 **Consequences.**
 
 - Requires configuring `NEON_DIRECT_CONNECTION_STRING` and `RENDER_DEPLOY_HOOK_URL` in GitHub Secrets, disabling Render Auto-Deploy and setting `Database__ApplyMigrationsOnStartup=false` in Render.
+
+[Back to top](#registro-de-decisiones-técnicas)
+
+---
+
+<a id="td-39"></a>
+
+### TD-39 · Separate crest storage, hybrid teams in free pools, and frozen final standings
+
+**Context.** Phase 2 introduced team crests (F2-08), free custom pools with their own matches (F2-09 and F2-10), and pool finalization/reopening (F2-12).
+
+**Decision.**
+
+- **Crests in `team_crests` + `teams.crest_etag`:** binary image payloads (`bytea` <= 200 KB, validated via PNG/JPEG/WebP magic bytes) live in a dedicated 1:1 table while `teams.crest_etag` stores the short SHA-256 hash for cache-busted URLs and `304 Not Modified` responses.
+- **Hybrid teams in free pools:** `Competition.IsCustom` isolates private competitions from global lists, and nullable `Team.OwnerCompetitionId` lets free-pool admins either reuse global catalog teams or create private teams scoped strictly to their pool.
+- **Frozen final standings (`pool_final_standings`):** finalizing a pool writes a transactional standings snapshot alongside `Pool.FinalizedAt`; later match corrections never alter the frozen podium, and reopening deletes the snapshot to resume live standings.
+
+**Rationale.**
+
+- Keeping `bytea` out of `teams` prevents pulling image blobs on every team or match query.
+- Hybrid global/private teams give free-pool admins full autonomy without polluting the global catalog.
+- Persisted snapshots guarantee immutable final winners while still supporting safe reopening.
+
+**Consequences.**
+
+- Global catalog queries must always filter `OwnerCompetitionId == null` and `!IsCustom`.
+- Mutating pool endpoints reject requests with `409 pool.finalized` while `FinalizedAt != null`.
 
 [Back to top](#registro-de-decisiones-técnicas)
