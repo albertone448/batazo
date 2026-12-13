@@ -74,6 +74,12 @@ export type UpdateMatchPayload = CreateMatchPayload & {
   version: number;
 };
 
+export type SetMatchResultPayload = {
+  homeScore: number;
+  awayScore: number;
+  version: number;
+};
+
 export function adminCompetitionMatchesKey(competitionId: string) {
   return ['admin', 'competitions', competitionId, 'matches'] as const;
 }
@@ -171,6 +177,29 @@ export function useDeleteMatch(competitionId: string) {
       void queryClient.invalidateQueries({
         queryKey: ['admin', 'competitions'],
       });
+    },
+  });
+}
+
+export function useSetMatchResult(competitionId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      matchId,
+      payload,
+    }: {
+      matchId: string;
+      payload: SetMatchResultPayload;
+    }) =>
+      apiFetch<AdminMatchItem>(`/api/admin/matches/${matchId}/result`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: adminCompetitionMatchesKey(competitionId),
+      });
+      void queryClient.invalidateQueries({ queryKey: ['pools'] });
     },
   });
 }
