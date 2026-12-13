@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Batazo.Api.Contracts.Admin.Matches;
 using Batazo.Api.Errors;
+using Batazo.Domain.Common;
 using Batazo.Domain.Competitions;
 using Batazo.Infrastructure.Identity;
 using Batazo.Infrastructure.Persistence;
@@ -383,6 +384,127 @@ public sealed class AdminMatchesController(
             .CountAsync(p => p.MatchId == match.Id, cancellationToken);
 
         return Ok(MapMatchResponse(match, teamById, now, predictionCount));
+    }
+
+    [HttpPost("matches/{id:guid}/status")]
+    public async Task<IActionResult> ChangeStatus(
+        Guid id,
+        ChangeMatchStatusRequest request,
+        CancellationToken cancellationToken)
+    {
+        var match = await db.Matches.SingleOrDefaultAsync(m => m.Id == id, cancellationToken);
+        if (match is null)
+        {
+            return CompetitionErrors.MatchNotFound.ToProblemResult(HttpContext);
+        }
+
+        var previousStatus = match.Status;
+        var previousHomeScore = match.HomeScore;
+        var previousAwayScore = match.AwayScore;
+        var previousKickoffAt = match.KickoffAt;
+
+        Result transition;
+        switch (request.Action.Trim().ToLowerInvariant())
+        {
+            case "start":
+                transition = match.Start();
+                break;
+            case "suspend":
+                transition = match.Suspend();
+                break;
+            case "cancel":
+                transition = match.Cancel();
+                break;
+            case "reschedule":
+                if (!request.NewKickoffAt.HasValue)
+                {
+                    return DomainError.Validation(
+                        "match.kickoff-required",
+                        "Debes indicar la nueva fecha y hora para reprogramar el partido.")
+                        .ToProblemResult(HttpContext);
+                }
+
+                transition = match.Reschedule(request.NewKickoffAt.Value);
+                break;
+            default:
+                return CompetitionErrors.MatchInvalidTransition.ToProblemResult(HttpContext);
+        }
+
+        if (transition.IsFailure)
+        {
+            return transition.Error!.ToProblemResult(HttpContext);
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var adminUserId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        db.Entry(match).Property(m => m.Version).OriginalValue = request.Version;
+
+        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            db.MatchAuditLogs.Add(MatchAuditLog.Record(
+                match.Id,
+                previousStatus,
+                match.Status,
+                previousHomeScore,
+                previousAwayScore,
+                match.HomeScore,
+                match.AwayScore,
+                previousKickoffAt,
+                match.KickoffAt,
+                MatchChangeSource.Manual,
+                adminUserId,
+                now));
+
+            await scoringService.RecalculateMatchAsync(match, cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+            await tx.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            await tx.RollbackAsync(cancellationToken);
+            return CompetitionErrors.MatchConcurrencyConflict.ToProblemResult(HttpContext);
+        }
+
+        var teamById = await LoadMatchTeamsAsync(match, cancellationToken);
+        var predictionCount = await db.Predictions
+            .AsNoTracking()
+            .CountAsync(p => p.MatchId == match.Id, cancellationToken);
+
+        return Ok(MapMatchResponse(match, teamById, now, predictionCount));
+    }
+
+    [HttpGet("matches/{id:guid}/audit")]
+    public async Task<IActionResult> ListAudit(Guid id, CancellationToken cancellationToken)
+    {
+        var exists = await db.Matches.AsNoTracking().AnyAsync(m => m.Id == id, cancellationToken);
+        if (!exists)
+        {
+            return CompetitionErrors.MatchNotFound.ToProblemResult(HttpContext);
+        }
+
+        var entries = await (
+                from a in db.MatchAuditLogs.AsNoTracking()
+                join u in db.Users.AsNoTracking() on a.PerformedByUserId equals u.Id into users
+                from u in users.DefaultIfEmpty()
+                where a.MatchId == id
+                orderby a.OccurredAt descending
+                select new AdminMatchAuditEntryResponse(
+                    a.Id,
+                    a.PreviousStatus.ToString(),
+                    a.NewStatus.ToString(),
+                    a.PreviousHomeScore,
+                    a.PreviousAwayScore,
+                    a.NewHomeScore,
+                    a.NewAwayScore,
+                    a.PreviousKickoffAt,
+                    a.NewKickoffAt,
+                    a.Source.ToString(),
+                    u != null ? u.UserName : null,
+                    a.OccurredAt))
+            .ToListAsync(cancellationToken);
+
+        return Ok(entries);
     }
 
     private Task<Dictionary<Guid, AdminCompetitionTeamOptionResponse>> LoadMatchTeamsAsync(

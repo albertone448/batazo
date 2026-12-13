@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import {
   useAdminCompetitionMatches,
+  useChangeMatchStatus,
   useCreateMatch,
   useCreateMatchday,
   useDeleteMatch,
@@ -73,6 +74,7 @@ export function AdminCompetitionMatchesPage() {
   const updateMatch = useUpdateMatch(competitionId ?? '');
   const deleteMatch = useDeleteMatch(competitionId ?? '');
   const setMatchResult = useSetMatchResult(competitionId ?? '');
+  const changeMatchStatus = useChangeMatchStatus(competitionId ?? '');
 
   const [selectedMatchdayId, setSelectedMatchdayId] = useState<string | null>(
     null,
@@ -86,6 +88,7 @@ export function AdminCompetitionMatchesPage() {
   );
   const [editingMatch, setEditingMatch] = useState<AdminMatchItem | null>(null);
   const [resultMatch, setResultMatch] = useState<AdminMatchItem | null>(null);
+  const [statusMatch, setStatusMatch] = useState<AdminMatchItem | null>(null);
   const [deletingMatch, setDeletingMatch] = useState<AdminMatchItem | null>(
     null,
   );
@@ -448,6 +451,7 @@ export function AdminCompetitionMatchesPage() {
                           variant="secondary"
                           onClick={() => {
                             setActionError(null);
+                            setStatusMatch(null);
                             setResultMatch(match);
                           }}
                         >
@@ -456,6 +460,19 @@ export function AdminCompetitionMatchesPage() {
                             : 'Ingresar resultado'}
                         </Button>
                       )}
+                      {match.status !== 'Finished' &&
+                        match.status !== 'Cancelled' && (
+                          <Button
+                            variant="secondary"
+                            onClick={() => {
+                              setActionError(null);
+                              setResultMatch(null);
+                              setStatusMatch(match);
+                            }}
+                          >
+                            Estado / Reprogramar
+                          </Button>
+                        )}
                       {match.canEditOrDelete ? (
                         <>
                           <Button
@@ -497,6 +514,32 @@ export function AdminCompetitionMatchesPage() {
                             },
                             {
                               onSuccess: () => setResultMatch(null),
+                              onError: (err) =>
+                                onError(getErrorMessage(err).description),
+                            },
+                          );
+                        }}
+                      />
+                    )}
+
+                    {statusMatch?.id === match.id && (
+                      <MatchStatusPanel
+                        key={`status-${match.id}-${match.version}`}
+                        match={match}
+                        isBusy={changeMatchStatus.isPending}
+                        onClose={() => setStatusMatch(null)}
+                        onAction={(action, newKickoffIso, onError) => {
+                          changeMatchStatus.mutate(
+                            {
+                              matchId: match.id,
+                              payload: {
+                                action,
+                                newKickoffAt: newKickoffIso,
+                                version: match.version,
+                              },
+                            },
+                            {
+                              onSuccess: () => setStatusMatch(null),
                               onError: (err) =>
                                 onError(getErrorMessage(err).description),
                             },
@@ -877,5 +920,122 @@ function MatchResultForm({
         Cancelar
       </Button>
     </form>
+  );
+}
+
+function MatchStatusPanel({
+  match,
+  isBusy,
+  onClose,
+  onAction,
+}: {
+  match: AdminMatchItem;
+  isBusy: boolean;
+  onClose: () => void;
+  onAction: (
+    action: 'Start' | 'Suspend' | 'Cancel' | 'Reschedule',
+    newKickoffIso: string | undefined,
+    onError: (msg: string) => void,
+  ) => void;
+}) {
+  const [kickoffLocal, setKickoffLocal] = useState(() =>
+    toDateTimeLocalValue(match.kickoffAt),
+  );
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function handleReschedule(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    const iso = fromDateTimeLocalToUtcIso(kickoffLocal);
+    if (!iso) {
+      setError('Indica una fecha y hora válidas.');
+      return;
+    }
+    onAction('Reschedule', iso, setError);
+  }
+
+  return (
+    <div className={styles.inlineForm}>
+      {error && (
+        <Alert tone="danger" title="No pudimos actualizar el partido">
+          {error}
+        </Alert>
+      )}
+
+      {(match.status === 'Scheduled' || match.status === 'Suspended') && (
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={isBusy}
+          onClick={() => onAction('Start', undefined, setError)}
+        >
+          {match.status === 'Suspended' ? 'Reanudar' : 'Marcar en juego'}
+        </Button>
+      )}
+
+      {(match.status === 'Scheduled' || match.status === 'InPlay') && (
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={isBusy}
+          onClick={() => onAction('Suspend', undefined, setError)}
+        >
+          Suspender
+        </Button>
+      )}
+
+      <Button
+        type="button"
+        variant="secondary"
+        disabled={isBusy}
+        onClick={() => setConfirmCancel(true)}
+      >
+        Cancelar partido
+      </Button>
+
+      <form
+        noValidate
+        onSubmit={handleReschedule}
+        className={styles.inlineForm}
+      >
+        <div className={styles.fieldGroup}>
+          <label htmlFor={`resched-${match.id}`} className={styles.label}>
+            Nueva fecha y hora
+          </label>
+          <input
+            id={`resched-${match.id}`}
+            type="datetime-local"
+            className={styles.select}
+            value={kickoffLocal}
+            onChange={(e) => setKickoffLocal(e.target.value)}
+          />
+        </div>
+        <Button type="submit" variant="secondary" isLoading={isBusy}>
+          Reprogramar
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={isBusy}
+          onClick={onClose}
+        >
+          Cerrar
+        </Button>
+      </form>
+
+      <ConfirmDialog
+        open={confirmCancel}
+        title="Cancelar partido"
+        description="Un partido cancelado nunca otorga puntos y no puede reactivarse. ¿Seguro que quieres cancelarlo?"
+        confirmLabel="Cancelar partido"
+        isConfirming={isBusy}
+        onCancel={() => setConfirmCancel(false)}
+        onConfirm={() => {
+          setConfirmCancel(false);
+          onAction('Cancel', undefined, setError);
+        }}
+      />
+    </div>
   );
 }
