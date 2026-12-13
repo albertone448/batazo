@@ -12,6 +12,7 @@ import { LoadingState } from '../components/LoadingState';
 import { Table } from '../components/Table';
 import { TeamBadge } from '../components/TeamBadge';
 import { TextField } from '../components/TextField';
+import { Toast } from '../components/Toast';
 import { isHexColor } from '../lib/color';
 import { useFormValidation } from '../lib/useFormValidation';
 import {
@@ -271,9 +272,11 @@ export function TeamsSection() {
         </h2>
 
         {notice && (
-          <Alert tone="success" title="Listo">
-            {notice}
-          </Alert>
+          <Toast
+            title="Listo"
+            description={notice}
+            onClose={() => setNotice(null)}
+          />
         )}
 
         {crestError && (
