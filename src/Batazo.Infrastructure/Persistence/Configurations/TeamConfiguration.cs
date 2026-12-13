@@ -33,6 +33,13 @@ public sealed class TeamConfiguration : IEntityTypeConfiguration<Team>
         builder.Property(t => t.CrestETag)
             .HasMaxLength(64);
 
+        builder.HasOne<Competition>()
+            .WithMany()
+            .HasForeignKey(t => t.OwnerCompetitionId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasIndex(t => t.OwnerCompetitionId);
+
         builder.Property(t => t.IsArchived)
             .IsRequired();
 

@@ -27,6 +27,8 @@ public sealed partial class Team
 
     public string? CrestETag { get; private set; }
 
+    public Guid? OwnerCompetitionId { get; private set; }
+
     public bool IsArchived { get; private set; }
 
     public DateTimeOffset CreatedAt { get; private set; }
@@ -43,7 +45,8 @@ public sealed partial class Team
         string color,
         DateTimeOffset createdAt,
         string? externalProvider = null,
-        string? externalId = null)
+        string? externalId = null,
+        Guid? ownerCompetitionId = null)
     {
         var validation = ValidateDetails(name, code, color, out var normalizedName, out var normalizedCode, out var normalizedColor);
         if (validation.IsFailure)
@@ -59,6 +62,7 @@ public sealed partial class Team
             Color = normalizedColor,
             ExternalProvider = string.IsNullOrWhiteSpace(externalProvider) ? null : externalProvider.Trim(),
             ExternalId = string.IsNullOrWhiteSpace(externalId) ? null : externalId.Trim(),
+            OwnerCompetitionId = ownerCompetitionId,
             IsArchived = false,
             CreatedAt = createdAt,
         });
