@@ -22,6 +22,36 @@ public sealed class PoolStandingsController(BatazoDbContext db) : ControllerBase
     {
         var access = HttpContext.GetPoolAccess();
 
+        if (!matchdayId.HasValue)
+        {
+            var isFinalized = await db.Pools
+                .AsNoTracking()
+                .Where(p => p.Id == poolId)
+                .Select(p => p.FinalizedAt != null)
+                .SingleOrDefaultAsync(cancellationToken);
+
+            if (isFinalized)
+            {
+                var frozenRows = await db.PoolFinalStandings
+                    .AsNoTracking()
+                    .Where(s => s.PoolId == poolId)
+                    .OrderBy(s => s.Position)
+                    .ThenBy(s => s.Username)
+                    .Select(s => new PoolStandingRowResponse(
+                        s.Position,
+                        s.UserId,
+                        s.Username,
+                        s.Points,
+                        s.ExactCount,
+                        s.DifferenceCount,
+                        s.PredictedCount,
+                        s.UserId == access.CurrentUserId))
+                    .ToListAsync(cancellationToken);
+
+                return Ok(new PoolStandingsResponse(null, frozenRows));
+            }
+        }
+
         var filteredPredictions =
             from p in db.Predictions.AsNoTracking()
             join m in db.Matches.AsNoTracking() on p.MatchId equals m.Id

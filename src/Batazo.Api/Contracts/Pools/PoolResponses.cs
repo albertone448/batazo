@@ -18,7 +18,9 @@ public sealed record PoolSummaryResponse(
     bool IsAdmin,
     int MemberCount,
     ScoringRulesResponse ScoringRules,
-    DateTimeOffset JoinedAt);
+    DateTimeOffset JoinedAt,
+    bool IsFinalized = false,
+    DateTimeOffset? FinalizedAt = null);
 
 public sealed record PoolDetailResponse(
     Guid Id,
@@ -31,7 +33,10 @@ public sealed record PoolDetailResponse(
     int MemberCount,
     ScoringRulesResponse ScoringRules,
     DateTimeOffset CreatedAt,
-    bool IsCustomCompetition = false);
+    bool IsCustomCompetition = false,
+    bool IsFinalized = false,
+    DateTimeOffset? FinalizedAt = null,
+    IReadOnlyList<string>? Winners = null);
 
 public sealed record JoinPoolResponse(
     Guid PoolId,
