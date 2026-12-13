@@ -434,6 +434,10 @@ namespace Batazo.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<DateTimeOffset?>("FinalizedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finalized_at");
+
                     b.Property<string>("InviteCode")
                         .IsRequired()
                         .HasMaxLength(8)
@@ -463,6 +467,51 @@ namespace Batazo.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_pools_scoring_rules", "outcome_points >= 0 AND difference_points >= outcome_points AND exact_points >= difference_points");
                         });
+                });
+
+            modelBuilder.Entity("Batazo.Domain.Pools.PoolFinalStanding", b =>
+                {
+                    b.Property<Guid>("PoolId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pool_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<int>("DifferenceCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("difference_count");
+
+                    b.Property<int>("ExactCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("exact_count");
+
+                    b.Property<int>("Points")
+                        .HasColumnType("integer")
+                        .HasColumnName("points");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<int>("PredictedCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("predicted_count");
+
+                    b.Property<string>("Username")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("username");
+
+                    b.HasKey("PoolId", "UserId")
+                        .HasName("pk_pool_final_standings");
+
+                    b.HasIndex("PoolId", "Position")
+                        .HasDatabaseName("ix_pool_final_standings_pool_id_position");
+
+                    b.ToTable("pool_final_standings", (string)null);
                 });
 
             modelBuilder.Entity("Batazo.Domain.Pools.PoolMember", b =>
@@ -1002,6 +1051,16 @@ namespace Batazo.Infrastructure.Persistence.Migrations
 
                     b.Navigation("ScoringRules")
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Batazo.Domain.Pools.PoolFinalStanding", b =>
+                {
+                    b.HasOne("Batazo.Domain.Pools.Pool", null)
+                        .WithMany()
+                        .HasForeignKey("PoolId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pool_final_standings_pools_pool_id");
                 });
 
             modelBuilder.Entity("Batazo.Domain.Pools.PoolMember", b =>

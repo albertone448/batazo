@@ -4,6 +4,7 @@ using Batazo.Api.Errors;
 using Batazo.Api.Security;
 using Batazo.Domain.Competitions;
 using Batazo.Domain.Pools;
+using Batazo.Domain.Predictions;
 using Batazo.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -44,7 +45,9 @@ public sealed class PoolsController(
                         p.ScoringRules.ExactPoints,
                         p.ScoringRules.DifferencePoints,
                         p.ScoringRules.OutcomePoints),
-                    pm.JoinedAt))
+                    pm.JoinedAt,
+                    p.FinalizedAt != null,
+                    p.FinalizedAt))
             .ToListAsync(cancellationToken);
 
         return Ok(items);
@@ -68,14 +71,23 @@ public sealed class PoolsController(
                     c.Name,
                     c.Season,
                     access.IsPoolAdmin,
-                    access.IsPoolAdmin ? p.InviteCode : null,
+                    access.IsPoolAdmin && p.FinalizedAt == null ? p.InviteCode : null,
                     db.PoolMembers.Count(m => m.PoolId == p.Id),
                     new ScoringRulesResponse(
                         p.ScoringRules.ExactPoints,
                         p.ScoringRules.DifferencePoints,
                         p.ScoringRules.OutcomePoints),
                     p.CreatedAt,
-                    c.IsCustom))
+                    c.IsCustom,
+                    p.FinalizedAt != null,
+                    p.FinalizedAt,
+                    p.FinalizedAt == null
+                        ? null
+                        : db.PoolFinalStandings
+                            .Where(s => s.PoolId == p.Id && s.Position == 1)
+                            .OrderBy(s => s.Username)
+                            .Select(s => s.Username)
+                            .ToList()))
             .SingleOrDefaultAsync(cancellationToken);
 
         if (detail is null)
@@ -232,12 +244,17 @@ public sealed class PoolsController(
         var pool = await db.Pools
             .AsNoTracking()
             .Where(p => p.InviteCode == normalizedCode)
-            .Select(p => new { p.Id, p.Name })
+            .Select(p => new { p.Id, p.Name, p.FinalizedAt })
             .SingleOrDefaultAsync(cancellationToken);
 
         if (pool is null)
         {
             return PoolErrors.InvalidInviteCode.ToProblemResult(HttpContext);
+        }
+
+        if (pool.FinalizedAt.HasValue)
+        {
+            return PoolErrors.PoolFinalized.ToProblemResult(HttpContext);
         }
 
         var userId = GetCurrentUserId();
@@ -298,6 +315,11 @@ public sealed class PoolsController(
             if (pool is null)
             {
                 return PoolErrors.PoolNotFound.ToProblemResult(HttpContext);
+            }
+
+            if (pool.IsFinalized)
+            {
+                return PoolErrors.PoolFinalized.ToProblemResult(HttpContext);
             }
 
             var newCode = InviteCodeGenerator.Generate();
@@ -401,6 +423,102 @@ public sealed class PoolsController(
 
         await db.SaveChangesAsync(cancellationToken);
         await tx.CommitAsync(cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPost("{poolId:guid}/finalize")]
+    [RequirePoolAdmin]
+    public async Task<IActionResult> FinalizePool(
+        Guid poolId,
+        CancellationToken cancellationToken)
+    {
+        var access = HttpContext.GetPoolAccess();
+        var pool = await db.Pools.SingleOrDefaultAsync(p => p.Id == poolId, cancellationToken);
+        if (pool is null)
+        {
+            return PoolErrors.PoolNotFound.ToProblemResult(HttpContext);
+        }
+
+        if (pool.IsFinalized)
+        {
+            return PoolErrors.PoolFinalized.ToProblemResult(HttpContext);
+        }
+
+        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        var filteredPredictions =
+            from p in db.Predictions.AsNoTracking()
+            join m in db.Matches.AsNoTracking() on p.MatchId equals m.Id
+            where p.PoolId == poolId && m.CompetitionId == access.CompetitionId
+            select new { p.UserId, p.Points, p.HitType };
+
+        var rawEntries = await (
+                from pm in db.PoolMembers.AsNoTracking()
+                join u in db.Users.AsNoTracking() on pm.UserId equals u.Id
+                where pm.PoolId == poolId
+                select new StandingEntryInput(
+                    pm.UserId,
+                    u.UserName ?? string.Empty,
+                    filteredPredictions
+                        .Where(p => p.UserId == pm.UserId && p.Points != null)
+                        .Sum(p => (int?)p.Points) ?? 0,
+                    filteredPredictions
+                        .Count(p => p.UserId == pm.UserId && p.HitType == PredictionHitType.Exact),
+                    filteredPredictions
+                        .Count(p => p.UserId == pm.UserId && p.HitType == PredictionHitType.Difference),
+                    filteredPredictions
+                        .Count(p => p.UserId == pm.UserId)))
+            .ToListAsync(cancellationToken);
+
+        var ranked = StandingsCalculator.Rank(rawEntries);
+        foreach (var row in ranked)
+        {
+            db.PoolFinalStandings.Add(new PoolFinalStanding(
+                poolId,
+                row.UserId,
+                row.Position,
+                row.Username,
+                row.Points,
+                row.ExactCount,
+                row.DifferenceCount,
+                row.PredictedCount));
+        }
+
+        pool.Finalize(timeProvider.GetUtcNow());
+        await db.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
+
+        var winners = ranked.Where(r => r.Position == 1).Select(r => r.Username).ToList();
+        return Ok(new { pool.FinalizedAt, Winners = winners });
+    }
+
+    [HttpPost("{poolId:guid}/reopen")]
+    [RequirePoolAdmin]
+    public async Task<IActionResult> ReopenPool(
+        Guid poolId,
+        CancellationToken cancellationToken)
+    {
+        var pool = await db.Pools.SingleOrDefaultAsync(p => p.Id == poolId, cancellationToken);
+        if (pool is null)
+        {
+            return PoolErrors.PoolNotFound.ToProblemResult(HttpContext);
+        }
+
+        if (!pool.IsFinalized)
+        {
+            return NoContent();
+        }
+
+        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        await db.PoolFinalStandings
+            .Where(s => s.PoolId == poolId)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        pool.Reopen();
+        await db.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
+
         return NoContent();
     }
 

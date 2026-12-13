@@ -120,6 +120,48 @@
   border-color: var(--color-border-strong);
 }
 
+.badges {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.finalizedBadge {
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--color-success-bg);
+  color: var(--color-success);
+  font: var(--text-caption);
+}
+
+.filterBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.filterButton {
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: var(--text-label);
+  cursor: pointer;
+}
+
+.filterButton[aria-pressed='true'] {
+  background: var(--color-action-primary-bg);
+  color: var(--color-action-primary-text);
+  border-color: var(--color-action-primary-bg);
+}
+
+.filterButton:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
 .poolHeader {
   display: flex;
   align-items: flex-start;

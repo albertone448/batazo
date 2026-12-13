@@ -11,7 +11,12 @@ import { PoolCustomSection } from '../pools/PoolCustomSection';
 import { PoolMembersSection } from '../pools/PoolMembersSection';
 import { PoolPredictionsSection } from '../pools/PoolPredictionsSection';
 import { PoolStandingsSection } from '../pools/PoolStandingsSection';
-import { usePoolDetail, useRegenerateInviteCode } from '../pools/poolsApi';
+import {
+  useFinalizePool,
+  usePoolDetail,
+  useRegenerateInviteCode,
+  useReopenPool,
+} from '../pools/poolsApi';
 import styles from './PoolDetailPage.module.css';
 
 type TabKey = 'predictions' | 'standings' | 'members' | 'manage';
@@ -20,9 +25,13 @@ export function PoolDetailPage() {
   const { poolId } = useParams<{ poolId: string }>();
   const query = usePoolDetail(poolId);
   const regenerateCode = useRegenerateInviteCode(poolId ?? '');
+  const finalizePool = useFinalizePool(poolId ?? '');
+  const reopenPool = useReopenPool(poolId ?? '');
   const [activeTab, setActiveTab] = useState<TabKey>('predictions');
   const [copiedFeedback, setCopiedFeedback] = useState<string | null>(null);
   const [confirmRegenerate, setConfirmRegenerate] = useState(false);
+  const [confirmFinalize, setConfirmFinalize] = useState(false);
+  const [confirmReopen, setConfirmReopen] = useState(false);
   const [regenError, setRegenError] = useState<string | null>(null);
 
   if (query.isPending) {
@@ -75,7 +84,41 @@ export function PoolDetailPage() {
             {pool.scoringRules.outcomePoints}
           </p>
         </div>
+        {pool.isAdmin && (
+          <div>
+            {pool.isFinalized ? (
+              <Button
+                variant="secondary"
+                onClick={() => setConfirmReopen(true)}
+              >
+                Reabrir quiniela
+              </Button>
+            ) : (
+              <Button
+                variant="secondary"
+                onClick={() => setConfirmFinalize(true)}
+              >
+                Finalizar quiniela
+              </Button>
+            )}
+          </div>
+        )}
       </header>
+
+      {pool.isFinalized && (
+        <Alert
+          tone="success"
+          title={
+            pool.winners && pool.winners.length > 1
+              ? `Quiniela finalizada · Empate en el primer lugar: ${pool.winners.join(', ')}`
+              : pool.winners && pool.winners.length === 1
+                ? `Quiniela finalizada · Ganador: ${pool.winners[0]}`
+                : 'Quiniela finalizada'
+          }
+        >
+          Esta quiniela está en solo lectura y su tabla final quedó congelada.
+        </Alert>
+      )}
 
       {pool.isAdmin && pool.inviteCode && inviteUrl && (
         <Card as="section" aria-label="Invitar amigos">
@@ -193,6 +236,44 @@ export function PoolDetailPage() {
             },
             onError: (err) => {
               setConfirmRegenerate(false);
+              setRegenError(getErrorMessage(err).description);
+            },
+          });
+        }}
+      />
+
+      <ConfirmDialog
+        open={confirmFinalize}
+        title="Finalizar quiniela"
+        description="La quiniela pasará a solo lectura, el enlace de invitación dejará de aceptar miembros nuevos y se guardará una copia congelada de la tabla actual."
+        confirmLabel="Finalizar quiniela"
+        isConfirming={finalizePool.isPending}
+        onCancel={() => setConfirmFinalize(false)}
+        onConfirm={() => {
+          setRegenError(null);
+          finalizePool.mutate(undefined, {
+            onSuccess: () => setConfirmFinalize(false),
+            onError: (err) => {
+              setConfirmFinalize(false);
+              setRegenError(getErrorMessage(err).description);
+            },
+          });
+        }}
+      />
+
+      <ConfirmDialog
+        open={confirmReopen}
+        title="Reabrir quiniela"
+        description="Se eliminará la copia congelada de la tabla final y la quiniela volverá a calcularse en vivo."
+        confirmLabel="Reabrir quiniela"
+        isConfirming={reopenPool.isPending}
+        onCancel={() => setConfirmReopen(false)}
+        onConfirm={() => {
+          setRegenError(null);
+          reopenPool.mutate(undefined, {
+            onSuccess: () => setConfirmReopen(false),
+            onError: (err) => {
+              setConfirmReopen(false);
               setRegenError(getErrorMessage(err).description);
             },
           });

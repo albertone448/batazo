@@ -47,4 +47,8 @@ public static class PoolErrors
     public static readonly DomainError InviteCodeGenerationFailed = DomainError.Conflict(
         "pool.invite-code-conflict",
         "No pudimos generar un código de invitación único. Inténtalo de nuevo.");
+
+    public static readonly DomainError PoolFinalized = DomainError.Conflict(
+        "pool.finalized",
+        "Esta quiniela está finalizada y es de solo lectura.");
 }

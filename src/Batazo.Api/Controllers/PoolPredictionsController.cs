@@ -3,6 +3,7 @@ using Batazo.Api.Contracts.Predictions;
 using Batazo.Api.Errors;
 using Batazo.Api.Security;
 using Batazo.Domain.Competitions;
+using Batazo.Domain.Pools;
 using Batazo.Domain.Predictions;
 using Batazo.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
@@ -113,6 +114,17 @@ public sealed class PoolPredictionsController(
         CancellationToken cancellationToken)
     {
         var access = HttpContext.GetPoolAccess();
+        var isFinalized = await db.Pools
+            .AsNoTracking()
+            .Where(p => p.Id == poolId)
+            .Select(p => p.FinalizedAt != null)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (isFinalized)
+        {
+            return PoolErrors.PoolFinalized.ToProblemResult(HttpContext);
+        }
+
         var itemsByMatch = new Dictionary<Guid, PredictionInputItem>();
         foreach (var item in request.Items)
         {
