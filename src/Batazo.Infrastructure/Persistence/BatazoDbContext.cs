@@ -24,6 +24,8 @@ public class BatazoDbContext(DbContextOptions<BatazoDbContext> options)
 
     public DbSet<Match> Matches => Set<Match>();
 
+    public DbSet<MatchAuditLog> MatchAuditLogs => Set<MatchAuditLog>();
+
     public DbSet<Pool> Pools => Set<Pool>();
 
     public DbSet<PoolMember> PoolMembers => Set<PoolMember>();

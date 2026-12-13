@@ -17,7 +17,7 @@ namespace Batazo.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -196,6 +196,79 @@ namespace Batazo.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_matches_non_negative_scores", "(home_score IS NULL OR home_score >= 0) AND (away_score IS NULL OR away_score >= 0)");
                         });
+                });
+
+            modelBuilder.Entity("Batazo.Domain.Competitions.MatchAuditLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("MatchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("match_id");
+
+                    b.Property<int?>("NewAwayScore")
+                        .HasColumnType("integer")
+                        .HasColumnName("new_away_score");
+
+                    b.Property<int?>("NewHomeScore")
+                        .HasColumnType("integer")
+                        .HasColumnName("new_home_score");
+
+                    b.Property<DateTimeOffset>("NewKickoffAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("new_kickoff_at");
+
+                    b.Property<string>("NewStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("new_status");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<Guid?>("PerformedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("performed_by_user_id");
+
+                    b.Property<int?>("PreviousAwayScore")
+                        .HasColumnType("integer")
+                        .HasColumnName("previous_away_score");
+
+                    b.Property<int?>("PreviousHomeScore")
+                        .HasColumnType("integer")
+                        .HasColumnName("previous_home_score");
+
+                    b.Property<DateTimeOffset>("PreviousKickoffAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("previous_kickoff_at");
+
+                    b.Property<string>("PreviousStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("previous_status");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("source");
+
+                    b.HasKey("Id")
+                        .HasName("pk_match_audit_logs");
+
+                    b.HasIndex("PerformedByUserId")
+                        .HasDatabaseName("ix_match_audit_logs_performed_by_user_id");
+
+                    b.HasIndex("MatchId", "OccurredAt")
+                        .HasDatabaseName("ix_match_audit_logs_match_id_occurred_at");
+
+                    b.ToTable("match_audit_logs", (string)null);
                 });
 
             modelBuilder.Entity("Batazo.Domain.Competitions.Matchday", b =>
@@ -786,6 +859,22 @@ namespace Batazo.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_matches_matchdays_matchday_id");
+                });
+
+            modelBuilder.Entity("Batazo.Domain.Competitions.MatchAuditLog", b =>
+                {
+                    b.HasOne("Batazo.Domain.Competitions.Match", null)
+                        .WithMany()
+                        .HasForeignKey("MatchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_match_audit_logs_matches_match_id");
+
+                    b.HasOne("Batazo.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("PerformedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_match_audit_logs_asp_net_users_performed_by_user_id");
                 });
 
             modelBuilder.Entity("Batazo.Domain.Competitions.Matchday", b =>
