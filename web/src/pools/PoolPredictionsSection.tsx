@@ -335,6 +335,10 @@ export function PoolPredictionsSection({
                     </span>
                   </div>
 
+                  <p className={styles.mobileMatchup}>
+                    {match.homeTeamName} vs {match.awayTeamName}
+                  </p>
+
                   <div className={styles.matchBody}>
                     <div className={styles.teamHome}>
                       <span className={styles.teamName}>

@@ -29,6 +29,7 @@ export function PoolDetailPage() {
   const finalizePool = useFinalizePool(poolId ?? '');
   const reopenPool = useReopenPool(poolId ?? '');
   const [activeTab, setActiveTab] = useState<TabKey>('predictions');
+  const [showOptions, setShowOptions] = useState(false);
   const [copiedFeedback, setCopiedFeedback] = useState<string | null>(null);
   const [confirmRegenerate, setConfirmRegenerate] = useState(false);
   const [confirmFinalize, setConfirmFinalize] = useState(false);
@@ -86,21 +87,13 @@ export function PoolDetailPage() {
         </div>
         {pool.isAdmin && (
           <div>
-            {pool.isFinalized ? (
-              <Button
-                variant="secondary"
-                onClick={() => setConfirmReopen(true)}
-              >
-                Reabrir quiniela
-              </Button>
-            ) : (
-              <Button
-                variant="secondary"
-                onClick={() => setConfirmFinalize(true)}
-              >
-                Finalizar quiniela
-              </Button>
-            )}
+            <Button
+              variant="secondary"
+              aria-expanded={showOptions}
+              onClick={() => setShowOptions((prev) => !prev)}
+            >
+              {showOptions ? 'Ocultar opciones' : 'Opciones'}
+            </Button>
           </div>
         )}
       </header>
@@ -120,50 +113,74 @@ export function PoolDetailPage() {
         </Alert>
       )}
 
-      {pool.isAdmin && pool.inviteCode && inviteUrl && (
-        <Card as="section" aria-label="Invitar amigos">
-          <div className={styles.inviteBox}>
-            <div className={styles.inviteInfo}>
-              <p className={styles.inviteLabel}>
-                Código de invitación (solo visible para ti)
-              </p>
-              <span className={styles.inviteCode}>{pool.inviteCode}</span>
+      {copiedFeedback && (
+        <Toast
+          title={copiedFeedback}
+          durationMs={2500}
+          onClose={() => setCopiedFeedback(null)}
+        />
+      )}
+
+      {pool.isAdmin && showOptions && (
+        <Card as="section" aria-label="Opciones de la quiniela">
+          <div className={styles.optionsPanel}>
+            {pool.inviteCode && inviteUrl && (
+              <div className={styles.inviteBox}>
+                <div className={styles.inviteInfo}>
+                  <p className={styles.inviteLabel}>
+                    Código de invitación (solo visible para ti)
+                  </p>
+                  <span className={styles.inviteCode}>{pool.inviteCode}</span>
+                </div>
+                <div className={styles.inviteActions}>
+                  <Button
+                    variant="secondary"
+                    onClick={() =>
+                      void copyText(pool.inviteCode!, 'Código copiado')
+                    }
+                  >
+                    Copiar código
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    onClick={() => void copyText(inviteUrl, 'Enlace copiado')}
+                  >
+                    Copiar enlace
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    onClick={() => setConfirmRegenerate(true)}
+                  >
+                    Regenerar código
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            <div className={styles.optionsFooter}>
+              {pool.isFinalized ? (
+                <Button
+                  variant="secondary"
+                  onClick={() => setConfirmReopen(true)}
+                >
+                  Reabrir quiniela
+                </Button>
+              ) : (
+                <Button
+                  variant="secondary"
+                  onClick={() => setConfirmFinalize(true)}
+                >
+                  Finalizar quiniela
+                </Button>
+              )}
             </div>
-            <div className={styles.inviteActions}>
-              <Button
-                variant="secondary"
-                onClick={() =>
-                  void copyText(pool.inviteCode!, 'Código copiado')
-                }
-              >
-                Copiar código
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={() => void copyText(inviteUrl, 'Enlace copiado')}
-              >
-                Copiar enlace
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={() => setConfirmRegenerate(true)}
-              >
-                Regenerar código
-              </Button>
-            </div>
+
+            {regenError && (
+              <Alert tone="danger" title="No pudimos completar la acción">
+                {regenError}
+              </Alert>
+            )}
           </div>
-          {copiedFeedback && (
-            <Toast
-              title={copiedFeedback}
-              durationMs={2500}
-              onClose={() => setCopiedFeedback(null)}
-            />
-          )}
-          {regenError && (
-            <Alert tone="danger" title="No pudimos regenerar el código">
-              {regenError}
-            </Alert>
-          )}
         </Card>
       )}
 
