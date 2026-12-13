@@ -335,3 +335,65 @@ export function useDeleteCustomMatch(poolId: string) {
     },
   });
 }
+
+export function useSetCustomMatchResult(poolId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      matchId,
+      homeScore,
+      awayScore,
+      version,
+    }: {
+      matchId: string;
+      homeScore: number;
+      awayScore: number;
+      version: number;
+    }) =>
+      apiFetch(`/api/pools/${poolId}/custom/matches/${matchId}/result`, {
+        method: 'POST',
+        body: JSON.stringify({ homeScore, awayScore, version }),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ['pools', poolId, 'custom', 'catalog'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['pools', poolId, 'matches'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['pools', poolId, 'standings'],
+      });
+    },
+  });
+}
+
+export function useChangeCustomMatchStatus(poolId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      matchId,
+      action,
+      version,
+    }: {
+      matchId: string;
+      action: 'Start' | 'Suspend' | 'Cancel';
+      version: number;
+    }) =>
+      apiFetch(`/api/pools/${poolId}/custom/matches/${matchId}/status`, {
+        method: 'POST',
+        body: JSON.stringify({ action, version }),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ['pools', poolId, 'custom', 'catalog'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['pools', poolId, 'matches'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['pools', poolId, 'standings'],
+      });
+    },
+  });
+}

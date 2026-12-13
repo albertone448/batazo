@@ -5,6 +5,7 @@ using Batazo.Api.Security;
 using Batazo.Domain.Common;
 using Batazo.Domain.Competitions;
 using Batazo.Infrastructure.Persistence;
+using Batazo.Infrastructure.Scoring;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -17,6 +18,7 @@ namespace Batazo.Api.Controllers;
 [Route("api/pools/{poolId:guid}/custom")]
 public sealed class PoolCustomController(
     BatazoDbContext db,
+    MatchScoringService scoringService,
     TimeProvider timeProvider) : ControllerBase
 {
     private static readonly DomainError PoolNotCustom = new(
@@ -334,5 +336,170 @@ public sealed class PoolCustomController(
         db.Matches.Remove(match);
         await db.SaveChangesAsync(cancellationToken);
         return NoContent();
+    }
+
+    [HttpPost("matches/{matchId:guid}/result")]
+    public async Task<IActionResult> SetMatchResult(
+        Guid poolId,
+        Guid matchId,
+        SetMatchResultRequest request,
+        CancellationToken cancellationToken)
+    {
+        var access = HttpContext.GetPoolAccess();
+        var isCustom = await db.Competitions
+            .AsNoTracking()
+            .Where(c => c.Id == access.CompetitionId)
+            .Select(c => c.IsCustom)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (!isCustom)
+        {
+            return PoolNotCustom.ToProblemResult(HttpContext);
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        var match = await db.Matches
+            .SingleOrDefaultAsync(m => m.Id == matchId && m.CompetitionId == access.CompetitionId, cancellationToken);
+
+        if (match is null)
+        {
+            return CompetitionErrors.MatchNotFound.ToProblemResult(HttpContext);
+        }
+
+        if (match.Version != request.Version)
+        {
+            return CompetitionErrors.MatchConcurrencyConflict.ToProblemResult(HttpContext);
+        }
+
+        var prevStatus = match.Status;
+        var prevHome = match.HomeScore;
+        var prevAway = match.AwayScore;
+        var prevKickoff = match.KickoffAt;
+
+        var result = match.Status == MatchStatus.Finished
+            ? match.CorrectScore(request.HomeScore, request.AwayScore, isManualOverride: false)
+            : match.Finish(request.HomeScore, request.AwayScore, isManualOverride: false);
+        if (result.IsFailure)
+        {
+            return result.Error!.ToProblemResult(HttpContext);
+        }
+
+        db.Entry(match).Property(m => m.Version).OriginalValue = request.Version;
+
+        db.MatchAuditLogs.Add(MatchAuditLog.Record(
+            match.Id,
+            prevStatus,
+            match.Status,
+            prevHome,
+            prevAway,
+            match.HomeScore,
+            match.AwayScore,
+            prevKickoff,
+            match.KickoffAt,
+            MatchChangeSource.Manual,
+            access.CurrentUserId,
+            timeProvider.GetUtcNow()));
+
+        await scoringService.RecalculateMatchAsync(match, cancellationToken);
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return CompetitionErrors.MatchConcurrencyConflict.ToProblemResult(HttpContext);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+
+        return Ok(new { match.Id, Status = match.Status.ToString(), match.HomeScore, match.AwayScore, match.Version });
+    }
+
+    [HttpPost("matches/{matchId:guid}/status")]
+    public async Task<IActionResult> ChangeMatchStatus(
+        Guid poolId,
+        Guid matchId,
+        ChangeMatchStatusRequest request,
+        CancellationToken cancellationToken)
+    {
+        var access = HttpContext.GetPoolAccess();
+        var isCustom = await db.Competitions
+            .AsNoTracking()
+            .Where(c => c.Id == access.CompetitionId)
+            .Select(c => c.IsCustom)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (!isCustom)
+        {
+            return PoolNotCustom.ToProblemResult(HttpContext);
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        var match = await db.Matches
+            .SingleOrDefaultAsync(m => m.Id == matchId && m.CompetitionId == access.CompetitionId, cancellationToken);
+
+        if (match is null)
+        {
+            return CompetitionErrors.MatchNotFound.ToProblemResult(HttpContext);
+        }
+
+        if (match.Version != request.Version)
+        {
+            return CompetitionErrors.MatchConcurrencyConflict.ToProblemResult(HttpContext);
+        }
+
+        var prevStatus = match.Status;
+        var prevHome = match.HomeScore;
+        var prevAway = match.AwayScore;
+        var prevKickoff = match.KickoffAt;
+
+        var action = (request.Action ?? string.Empty).Trim().ToLowerInvariant();
+        var transition = action switch
+        {
+            "start" => match.Start(),
+            "suspend" => match.Suspend(),
+            "cancel" => match.Cancel(),
+            "reschedule" when request.NewKickoffAt.HasValue => match.Reschedule(request.NewKickoffAt.Value),
+            _ => Result.Failure(new DomainError("match.invalid-action", "Acción de estado no válida.", DomainErrorType.Validation)),
+        };
+
+        if (transition.IsFailure)
+        {
+            return transition.Error!.ToProblemResult(HttpContext);
+        }
+
+        db.Entry(match).Property(m => m.Version).OriginalValue = request.Version;
+
+        db.MatchAuditLogs.Add(MatchAuditLog.Record(
+            match.Id,
+            prevStatus,
+            match.Status,
+            prevHome,
+            prevAway,
+            match.HomeScore,
+            match.AwayScore,
+            prevKickoff,
+            match.KickoffAt,
+            MatchChangeSource.Manual,
+            access.CurrentUserId,
+            timeProvider.GetUtcNow()));
+
+        await scoringService.RecalculateMatchAsync(match, cancellationToken);
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return CompetitionErrors.MatchConcurrencyConflict.ToProblemResult(HttpContext);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+
+        return Ok(new { match.Id, Status = match.Status.ToString(), match.HomeScore, match.AwayScore, match.Version });
     }
 }

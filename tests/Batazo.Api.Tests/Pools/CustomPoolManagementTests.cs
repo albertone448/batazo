@@ -8,6 +8,7 @@ using Batazo.Api.Tests.Infrastructure;
 using Batazo.Domain.Competitions;
 using Batazo.Infrastructure.Identity;
 using Batazo.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Batazo.Api.Tests.Pools;
@@ -104,6 +105,28 @@ public sealed class CustomPoolManagementTests(BatazoWebApplicationFactory factor
             })).StatusCode);
 
         Assert.Equal(HttpStatusCode.Forbidden, (await memberClient.GetAsync($"/api/pools/{pool.Id}/custom/catalog")).StatusCode);
+
+        // 6. Pool admin enters result 2-2 -> audit log created and member earns 5 points in standings
+        var catalog = (await ownerClient.GetFromJsonAsync<CustomPoolCatalogResponse>($"/api/pools/{pool.Id}/custom/catalog"))!;
+        var customMatch = Assert.Single(catalog.Matches);
+
+        var setRes = await ownerClient.PostAsJsonAsync(
+            $"/api/pools/{pool.Id}/custom/matches/{customMatch.Id}/result",
+            new SetMatchResultRequest { HomeScore = 2, AwayScore = 2, Version = customMatch.Version });
+        Assert.Equal(HttpStatusCode.OK, setRes.StatusCode);
+
+        var standings = (await memberClient.GetFromJsonAsync<PoolStandingsResponse>($"/api/pools/{pool.Id}/standings"))!;
+        Assert.Equal(5, standings.Rows.Single(r => r.Username == "free_member").Points);
+
+        // Audit log recorded for the custom match with Manual source
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BatazoDbContext>();
+            var audit = await db.MatchAuditLogs.SingleAsync(a => a.MatchId == customMatch.Id);
+            Assert.Equal(MatchChangeSource.Manual, audit.Source);
+            Assert.Equal(2, audit.NewHomeScore);
+            Assert.Equal(2, audit.NewAwayScore);
+        }
     }
 
     private async Task<Guid> SeedGlobalTeamAsync()
