@@ -22,6 +22,8 @@ export type PoolSummary = {
   memberCount: number;
   scoringRules: ScoringRules;
   joinedAt: string;
+  isFinalized: boolean;
+  finalizedAt: string | null;
 };
 
 export type PoolDetail = {
@@ -36,6 +38,9 @@ export type PoolDetail = {
   scoringRules: ScoringRules;
   createdAt: string;
   isCustomCompetition: boolean;
+  isFinalized: boolean;
+  finalizedAt: string | null;
+  winners: string[] | null;
 };
 
 export type CreatePoolPayload = {
@@ -187,6 +192,30 @@ export function useLeavePool(poolId: string) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['pools'] });
       queryClient.removeQueries({ queryKey: ['pools', poolId] });
+    },
+  });
+}
+
+export function useFinalizePool(poolId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      apiFetch(`/api/pools/${poolId}/finalize`, { method: 'POST' }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['pools', poolId] });
+      void queryClient.invalidateQueries({ queryKey: ['pools'] });
+    },
+  });
+}
+
+export function useReopenPool(poolId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      apiFetchNoContent(`/api/pools/${poolId}/reopen`, { method: 'POST' }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['pools', poolId] });
+      void queryClient.invalidateQueries({ queryKey: ['pools'] });
     },
   });
 }

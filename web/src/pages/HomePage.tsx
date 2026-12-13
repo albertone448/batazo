@@ -22,6 +22,9 @@ export function HomePage() {
   const createPool = useCreatePool();
 
   const [showCreate, setShowCreate] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<'active' | 'finalized'>(
+    'active',
+  );
 
   if (poolsQuery.isPending) {
     return <LoadingState label="Cargando tus quinielas..." />;
@@ -39,6 +42,11 @@ export function HomePage() {
   }
 
   const pools = poolsQuery.data;
+  const activeCount = pools.filter((p) => !p.isFinalized).length;
+  const finalizedCount = pools.filter((p) => p.isFinalized).length;
+  const visiblePools = pools.filter((p) =>
+    statusFilter === 'finalized' ? p.isFinalized : !p.isFinalized,
+  );
 
   return (
     <div className={styles.page}>
@@ -70,21 +78,64 @@ export function HomePage() {
         />
       )}
 
+      {pools.length > 0 && (
+        <div
+          className={styles.filterBar}
+          role="group"
+          aria-label="Filtrar quinielas"
+        >
+          <button
+            type="button"
+            className={styles.filterButton}
+            aria-pressed={statusFilter === 'active'}
+            onClick={() => setStatusFilter('active')}
+          >
+            Activas ({activeCount})
+          </button>
+          <button
+            type="button"
+            className={styles.filterButton}
+            aria-pressed={statusFilter === 'finalized'}
+            onClick={() => setStatusFilter('finalized')}
+          >
+            Finalizadas ({finalizedCount})
+          </button>
+        </div>
+      )}
+
       {pools.length === 0 ? (
         <EmptyState
           title="Todavía no estás en ninguna quiniela"
           description="Crea una quiniela privada para tu grupo o únete con un código de invitación de 8 dígitos."
         />
+      ) : visiblePools.length === 0 ? (
+        <EmptyState
+          title={
+            statusFilter === 'finalized'
+              ? 'No tienes quinielas finalizadas'
+              : 'No tienes quinielas activas'
+          }
+          description={
+            statusFilter === 'finalized'
+              ? 'Cuando el administrador finalice una quiniela, aparecerá aquí en solo lectura.'
+              : 'Crea una nueva quiniela o revisa tus quinielas finalizadas.'
+          }
+        />
       ) : (
         <ul className={styles.grid}>
-          {pools.map((pool) => (
+          {visiblePools.map((pool) => (
             <li key={pool.id}>
               <Link to={`/quinielas/${pool.id}`} className={styles.poolCard}>
                 <div className={styles.poolHeader}>
                   <h2 className={styles.poolName}>{pool.name}</h2>
-                  {pool.isAdmin && (
-                    <span className={styles.adminBadge}>Admin</span>
-                  )}
+                  <div className={styles.badges}>
+                    {pool.isFinalized && (
+                      <span className={styles.finalizedBadge}>Finalizada</span>
+                    )}
+                    {pool.isAdmin && (
+                      <span className={styles.adminBadge}>Admin</span>
+                    )}
+                  </div>
                 </div>
                 <p className={styles.poolMeta}>
                   {pool.competitionName} · {pool.competitionSeason}
