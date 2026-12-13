@@ -1,3 +1,9 @@
+---
+title: Entorno de desarrollo
+slug: entorno-de-desarrollo
+description: Instalación de prerequisitos (.NET 10, dotnet-ef, Node.js 24, Docker Engine, GitHub CLI y extensiones de VS Code) en Ubuntu 24.04.
+---
+
 # Entorno de desarrollo
 
 Esta guía deja listo un equipo para trabajar en Batazo. La lista de herramientas sirve en cualquier sistema operativo; los comandos están probados en **Ubuntu 24.04**. En otro sistema, instala las mismas herramientas con el método oficial de cada una.
