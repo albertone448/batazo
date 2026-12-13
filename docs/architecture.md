@@ -69,6 +69,7 @@ Todas las tablas y columnas usan `snake_case` (incluidas las tablas de ASP.NET C
   - `competition_teams`: tabla puente con PK `(competition_id, team_id)` e índice único `(competition_id, team_code)` para impedir códigos repetidos dentro de la misma competición.
   - `matchdays`: secuencia única ordenada `(competition_id, "order")` que soporta jornadas numeradas y jornadas especiales con nombre libre.
   - `matches`: partidos con `kickoff_at` UTC, `status`, bandera irreversible `has_started`, `home_score`/`away_score`, `is_manual_override`, restricciones `CHECK` (`home_team_id <> away_team_id` y marcadores no negativos) y concurrencia optimista mediante la columna de sistema `xmin` (`Match.Version`).
+  - `match_audit_logs`: bitácora inmutable de cambios de marcador, estado y horario de partidos (`previous_*` / `new_*`, origen `Manual` o `Sync`, responsable y fecha UTC), escrita en la misma transacción que cada cambio.
 - **Quinielas y predicciones:**
   - `pools`: quiniela asociada a una competición y a un único `admin_user_id`, con `invite_code` único de 8 dígitos (CSPRNG) y reglas de puntaje (`exact_points`, `difference_points`, `outcome_points`) protegidas por `CHECK (outcome_points >= 0 AND difference_points >= outcome_points AND exact_points >= difference_points)`.
   - `pool_members`: PK compuesta `(pool_id, user_id)` y `joined_at`.
