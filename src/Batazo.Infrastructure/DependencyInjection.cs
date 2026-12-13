@@ -3,6 +3,7 @@ using Batazo.Domain.Users;
 using Batazo.Infrastructure.Email;
 using Batazo.Infrastructure.Identity;
 using Batazo.Infrastructure.Persistence;
+using Batazo.Infrastructure.Scoring;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -30,6 +31,7 @@ public static class DependencyInjection
             .ValidateOnStart();
 
         services.AddTransient<IEmailSender, SmtpEmailSender>();
+        services.AddScoped<MatchScoringService>();
 
         services.AddDbContext<BatazoDbContext>((serviceProvider, options) =>
         {
