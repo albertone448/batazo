@@ -507,6 +507,149 @@ public sealed class AdminMatchesController(
         return Ok(entries);
     }
 
+    [HttpPost("competitions/{competitionId:guid}/matches/import-csv")]
+    public async Task<IActionResult> ImportMatchesCsv(
+        Guid competitionId,
+        ImportMatchesCsvRequest request,
+        CancellationToken cancellationToken)
+    {
+        var competition = await db.Competitions
+            .Include(c => c.Matchdays)
+            .SingleOrDefaultAsync(c => c.Id == competitionId, cancellationToken);
+
+        if (competition is null)
+        {
+            return CompetitionErrors.CompetitionNotFound.ToProblemResult(HttpContext);
+        }
+
+        if (competition.Source != CompetitionSource.Manual)
+        {
+            return new DomainError(
+                "competition.not-manual",
+                "Solo las competiciones manuales permiten importar partidos desde CSV.",
+                DomainErrorType.Conflict).ToProblemResult(HttpContext);
+        }
+
+        if (competition.IsArchived)
+        {
+            return new DomainError(
+                "competition.archived",
+                "No se pueden importar partidos en una competición archivada.",
+                DomainErrorType.Conflict).ToProblemResult(HttpContext);
+        }
+
+        var teamOptions = await (
+                from ct in db.CompetitionTeams.AsNoTracking()
+                join t in db.Teams.AsNoTracking() on ct.TeamId equals t.Id
+                where ct.CompetitionId == competitionId
+                select new { t.Id, t.Name, Code = ct.TeamCode })
+            .ToListAsync(cancellationToken);
+
+        var teamIdsByCode = teamOptions.ToDictionary(t => t.Code, t => t.Id, StringComparer.OrdinalIgnoreCase);
+        var teamNamesById = teamOptions.ToDictionary(t => t.Id, t => t.Name);
+
+        var parsed = MatchCsvParser.Parse(request.CsvContent, teamIdsByCode, request.UtcOffsetMinutes);
+        var rowResponses = parsed.Rows
+            .Select(r => new ImportMatchCsvRowResponse(
+                r.LineNumber,
+                r.HomeCode,
+                r.AwayCode,
+                r.HomeTeamId is not null && teamNamesById.TryGetValue(r.HomeTeamId.Value, out var hn) ? hn : null,
+                r.AwayTeamId is not null && teamNamesById.TryGetValue(r.AwayTeamId.Value, out var an) ? an : null,
+                r.RawKickoff,
+                r.KickoffAtUtc,
+                r.Error))
+            .ToList();
+
+        if (request.DryRun)
+        {
+            return Ok(new ImportMatchesCsvResponse(
+                Imported: false,
+                HasErrors: parsed.HasErrors,
+                ImportedCount: 0,
+                MatchdayId: request.MatchdayId,
+                MatchdayName: null,
+                Rows: rowResponses));
+        }
+
+        if (parsed.HasErrors)
+        {
+            return new DomainError(
+                "match.csv-validation-failed",
+                "El archivo CSV contiene errores. Corrige todas las filas antes de importar.",
+                DomainErrorType.Validation).ToProblemResult(HttpContext);
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        Matchday targetMatchday;
+        if (request.CreateNewMatchday)
+        {
+            if (!string.IsNullOrWhiteSpace(request.SpecialMatchdayName))
+            {
+                var createdSpecial = competition.AddSpecialMatchday(request.SpecialMatchdayName);
+                if (createdSpecial.IsFailure)
+                {
+                    return createdSpecial.Error!.ToProblemResult(HttpContext);
+                }
+
+                targetMatchday = createdSpecial.Value;
+            }
+            else
+            {
+                targetMatchday = competition.AddNumberedMatchday();
+            }
+
+            db.Matchdays.Add(targetMatchday);
+        }
+        else
+        {
+            if (!request.MatchdayId.HasValue)
+            {
+                return new DomainError(
+                    "matchday.required",
+                    "Selecciona una jornada existente o crea una nueva.",
+                    DomainErrorType.Validation).ToProblemResult(HttpContext);
+            }
+
+            var existing = competition.Matchdays.SingleOrDefault(md => md.Id == request.MatchdayId.Value);
+            if (existing is null)
+            {
+                return CompetitionErrors.MatchdayNotFound.ToProblemResult(HttpContext);
+            }
+
+            targetMatchday = existing;
+        }
+
+        foreach (var row in parsed.Rows)
+        {
+            var matchResult = Match.Create(
+                competitionId,
+                targetMatchday.Id,
+                row.HomeTeamId!.Value,
+                row.AwayTeamId!.Value,
+                row.KickoffAtUtc!.Value);
+
+            if (matchResult.IsFailure)
+            {
+                return matchResult.Error!.ToProblemResult(HttpContext);
+            }
+
+            db.Matches.Add(matchResult.Value);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return Ok(new ImportMatchesCsvResponse(
+            Imported: true,
+            HasErrors: false,
+            ImportedCount: parsed.Rows.Count,
+            MatchdayId: targetMatchday.Id,
+            MatchdayName: targetMatchday.Name,
+            Rows: rowResponses));
+    }
+
     private Task<Dictionary<Guid, AdminCompetitionTeamOptionResponse>> LoadMatchTeamsAsync(
         Match match,
         CancellationToken cancellationToken) =>

@@ -13,6 +13,7 @@ import {
   type AdminMatchdayItem,
   type MatchStatus,
 } from '../admin/matchesApi';
+import { MatchCsvImportPanel } from '../admin/MatchCsvImportPanel';
 import { getErrorMessage } from '../api/errorMessages';
 import { Alert } from '../components/Alert';
 import { Button } from '../components/Button';
@@ -86,6 +87,7 @@ export function AdminCompetitionMatchesPage() {
   const [formMode, setFormMode] = useState<'closed' | 'create' | 'edit'>(
     'closed',
   );
+  const [showCsvImport, setShowCsvImport] = useState(false);
   const [editingMatch, setEditingMatch] = useState<AdminMatchItem | null>(null);
   const [resultMatch, setResultMatch] = useState<AdminMatchItem | null>(null);
   const [statusMatch, setStatusMatch] = useState<AdminMatchItem | null>(null);
@@ -210,24 +212,51 @@ export function AdminCompetitionMatchesPage() {
           </p>
         </div>
 
-        {matchdays.length > 0 ? (
-          <Button
-            variant="primary"
-            disabled={!hasEnoughTeams}
-            onClick={handleOpenCreateMatch}
-          >
-            Agregar partido
-          </Button>
-        ) : (
-          <Button
-            variant="primary"
-            isLoading={createMatchday.isPending}
-            onClick={handleAddNumberedMatchday}
-          >
-            Crear Jornada 1
-          </Button>
-        )}
+        <div className={styles.headerActions}>
+          {competition.source === 'Manual' && !competition.isArchived && (
+            <Button
+              variant="secondary"
+              disabled={!hasEnoughTeams}
+              onClick={() => {
+                setShowCsvImport((prev) => !prev);
+                setFormMode('closed');
+              }}
+            >
+              Importar CSV
+            </Button>
+          )}
+          {matchdays.length > 0 ? (
+            <Button
+              variant="primary"
+              disabled={!hasEnoughTeams}
+              onClick={handleOpenCreateMatch}
+            >
+              Agregar partido
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              isLoading={createMatchday.isPending}
+              onClick={handleAddNumberedMatchday}
+            >
+              Crear Jornada 1
+            </Button>
+          )}
+        </div>
       </header>
+
+      {showCsvImport && competitionId && (
+        <MatchCsvImportPanel
+          competitionId={competitionId}
+          matchdays={matchdays}
+          defaultMatchdayId={activeMatchdayId}
+          onImported={(newMatchdayId) => {
+            setSelectedMatchdayId(newMatchdayId);
+            setShowCsvImport(false);
+          }}
+          onClose={() => setShowCsvImport(false)}
+        />
+      )}
 
       {!hasEnoughTeams && (
         <Alert tone="warning" title="Faltan equipos en esta competición">

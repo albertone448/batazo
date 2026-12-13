@@ -210,6 +210,59 @@ export function useSetMatchResult(competitionId: string) {
   });
 }
 
+export type ImportMatchesCsvPayload = {
+  csvContent: string;
+  matchdayId?: string | null;
+  createNewMatchday: boolean;
+  specialMatchdayName?: string | null;
+  utcOffsetMinutes: number;
+  dryRun: boolean;
+};
+
+export type ImportMatchCsvRow = {
+  lineNumber: number;
+  homeCode: string;
+  awayCode: string;
+  homeTeamName: string | null;
+  awayTeamName: string | null;
+  rawKickoff: string;
+  kickoffAtUtc: string | null;
+  error: string | null;
+};
+
+export type ImportMatchesCsvResult = {
+  imported: boolean;
+  hasErrors: boolean;
+  importedCount: number;
+  matchdayId: string | null;
+  matchdayName: string | null;
+  rows: ImportMatchCsvRow[];
+};
+
+export function useImportMatchesCsv(competitionId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: ImportMatchesCsvPayload) =>
+      apiFetch<ImportMatchesCsvResult>(
+        `/api/admin/competitions/${competitionId}/matches/import-csv`,
+        {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        },
+      ),
+    onSuccess: (data) => {
+      if (data.imported) {
+        void queryClient.invalidateQueries({
+          queryKey: adminCompetitionMatchesKey(competitionId),
+        });
+        void queryClient.invalidateQueries({
+          queryKey: ['admin', 'competitions'],
+        });
+      }
+    },
+  });
+}
+
 export function useChangeMatchStatus(competitionId: string) {
   const queryClient = useQueryClient();
   return useMutation({
