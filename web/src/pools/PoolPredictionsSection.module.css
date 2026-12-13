@@ -110,6 +110,15 @@
   color: var(--color-danger);
 }
 
+.mobileMatchup {
+  display: none;
+  margin: 0;
+  font: var(--text-body-sm);
+  font-weight: 600;
+  color: var(--color-text);
+  text-align: center;
+}
+
 .matchBody {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -241,19 +250,33 @@
 }
 
 @media (max-width: 640px) {
+  .mobileMatchup {
+    display: block;
+  }
+
   .matchBody {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     gap: var(--space-2);
   }
 
-  .teamHome,
+  .teamName {
+    display: none;
+  }
+
+  .teamHome {
+    justify-content: flex-end;
+  }
+
   .teamAway {
     justify-content: flex-start;
-    text-align: left;
   }
 
   .scoreInputs {
-    justify-content: flex-start;
+    justify-content: center;
+  }
+
+  .goalInput {
+    width: 52px;
   }
 
   .saveBar {
