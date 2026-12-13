@@ -6,6 +6,9 @@ public sealed record TeamResponse(
     string Code,
     string Color,
     bool IsArchived,
-    bool HasMatches);
+    bool HasMatches,
+    string? CrestUrl = null);
 
 public sealed record DeleteTeamResponse(bool Archived);
+
+public sealed record UploadTeamCrestResponse(string CrestUrl);
