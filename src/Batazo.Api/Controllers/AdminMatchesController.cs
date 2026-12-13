@@ -1,8 +1,10 @@
+using System.Security.Claims;
 using Batazo.Api.Contracts.Admin.Matches;
 using Batazo.Api.Errors;
 using Batazo.Domain.Competitions;
 using Batazo.Infrastructure.Identity;
 using Batazo.Infrastructure.Persistence;
+using Batazo.Infrastructure.Scoring;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -14,6 +16,7 @@ namespace Batazo.Api.Controllers;
 [Route("api/admin")]
 public sealed class AdminMatchesController(
     BatazoDbContext db,
+    MatchScoringService scoringService,
     TimeProvider timeProvider) : ControllerBase
 {
     [HttpGet("competitions/{competitionId:guid}/matches")]
@@ -308,6 +311,93 @@ public sealed class AdminMatchesController(
 
         return NoContent();
     }
+
+    [HttpPost("matches/{id:guid}/result")]
+    public async Task<IActionResult> SetResult(
+        Guid id,
+        SetMatchResultRequest request,
+        CancellationToken cancellationToken)
+    {
+        var match = await db.Matches.SingleOrDefaultAsync(m => m.Id == id, cancellationToken);
+        if (match is null)
+        {
+            return CompetitionErrors.MatchNotFound.ToProblemResult(HttpContext);
+        }
+
+        var competitionSource = await db.Competitions
+            .AsNoTracking()
+            .Where(c => c.Id == match.CompetitionId)
+            .Select(c => c.Source)
+            .SingleAsync(cancellationToken);
+
+        var previousStatus = match.Status;
+        var previousHomeScore = match.HomeScore;
+        var previousAwayScore = match.AwayScore;
+        var previousKickoffAt = match.KickoffAt;
+        var isManualOverride = competitionSource != CompetitionSource.Manual;
+
+        var result = match.Status == MatchStatus.Finished
+            ? match.CorrectScore(request.HomeScore, request.AwayScore, isManualOverride)
+            : match.Finish(request.HomeScore, request.AwayScore, isManualOverride);
+
+        if (result.IsFailure)
+        {
+            return result.Error!.ToProblemResult(HttpContext);
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var adminUserId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+
+        db.Entry(match).Property(m => m.Version).OriginalValue = request.Version;
+
+        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            db.MatchAuditLogs.Add(MatchAuditLog.Record(
+                match.Id,
+                previousStatus,
+                match.Status,
+                previousHomeScore,
+                previousAwayScore,
+                match.HomeScore,
+                match.AwayScore,
+                previousKickoffAt,
+                match.KickoffAt,
+                MatchChangeSource.Manual,
+                adminUserId,
+                now));
+
+            await scoringService.RecalculateMatchAsync(match, cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+            await tx.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            await tx.RollbackAsync(cancellationToken);
+            return CompetitionErrors.MatchConcurrencyConflict.ToProblemResult(HttpContext);
+        }
+
+        var teamById = await LoadMatchTeamsAsync(match, cancellationToken);
+        var predictionCount = await db.Predictions
+            .AsNoTracking()
+            .CountAsync(p => p.MatchId == match.Id, cancellationToken);
+
+        return Ok(MapMatchResponse(match, teamById, now, predictionCount));
+    }
+
+    private Task<Dictionary<Guid, AdminCompetitionTeamOptionResponse>> LoadMatchTeamsAsync(
+        Match match,
+        CancellationToken cancellationToken) =>
+        db.CompetitionTeams
+            .AsNoTracking()
+            .Where(ct => ct.CompetitionId == match.CompetitionId
+                && (ct.TeamId == match.HomeTeamId || ct.TeamId == match.AwayTeamId))
+            .Join(
+                db.Teams.AsNoTracking(),
+                ct => ct.TeamId,
+                t => t.Id,
+                (ct, t) => new AdminCompetitionTeamOptionResponse(t.Id, t.Name, ct.TeamCode, t.Color))
+            .ToDictionaryAsync(t => t.Id, cancellationToken);
 
     private static AdminMatchResponse MapMatchResponse(
         Match match,
