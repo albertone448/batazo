@@ -53,3 +53,13 @@ public sealed record SetMatchResultRequest
 
     public uint Version { get; init; }
 }
+
+public sealed record ChangeMatchStatusRequest
+{
+    [Required(ErrorMessage = "La acción de estado es obligatoria.")]
+    public string Action { get; init; } = string.Empty;
+
+    public DateTimeOffset? NewKickoffAt { get; init; }
+
+    public uint Version { get; init; }
+}

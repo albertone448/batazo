@@ -48,3 +48,17 @@ public sealed record AdminCompetitionMatchesResponse(
     IReadOnlyList<AdminMatchdayResponse> Matchdays,
     IReadOnlyList<AdminMatchResponse> Matches,
     Guid? DefaultMatchdayId);
+
+public sealed record AdminMatchAuditEntryResponse(
+    Guid Id,
+    string PreviousStatus,
+    string NewStatus,
+    int? PreviousHomeScore,
+    int? PreviousAwayScore,
+    int? NewHomeScore,
+    int? NewAwayScore,
+    DateTimeOffset PreviousKickoffAt,
+    DateTimeOffset NewKickoffAt,
+    string Source,
+    string? PerformedByUsername,
+    DateTimeOffset OccurredAt);

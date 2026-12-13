@@ -111,6 +111,69 @@ public sealed class AdminMatchResultsEndpointsTests(BatazoWebApplicationFactory 
         }
     }
 
+    [Fact]
+    public async Task Admin_can_suspend_reschedule_resume_cancel_and_inspect_audit_log()
+    {
+        using var adminClient = await CreateAdminClientAsync();
+        var (_, matchId, version) = await SeedCompetitionAndMatchAsync();
+
+        // Suspend
+        var suspRes = await adminClient.PostAsJsonAsync($"/api/admin/matches/{matchId}/status", new ChangeMatchStatusRequest
+        {
+            Action = "Suspend",
+            Version = version,
+        });
+        Assert.Equal(HttpStatusCode.OK, suspRes.StatusCode);
+        var suspended = (await suspRes.Content.ReadFromJsonAsync<AdminMatchResponse>())!;
+        Assert.Equal("Suspended", suspended.Status);
+
+        // Reschedule to +48h
+        var newKickoff = Factory.TimeProvider.GetUtcNow().AddHours(48);
+        var reschedRes = await adminClient.PostAsJsonAsync($"/api/admin/matches/{matchId}/status", new ChangeMatchStatusRequest
+        {
+            Action = "Reschedule",
+            NewKickoffAt = newKickoff,
+            Version = suspended.Version,
+        });
+        Assert.Equal(HttpStatusCode.OK, reschedRes.StatusCode);
+        var rescheduled = (await reschedRes.Content.ReadFromJsonAsync<AdminMatchResponse>())!;
+
+        // Resume (Start) -> InPlay + HasStarted
+        var startRes = await adminClient.PostAsJsonAsync($"/api/admin/matches/{matchId}/status", new ChangeMatchStatusRequest
+        {
+            Action = "Start",
+            Version = rescheduled.Version,
+        });
+        Assert.Equal(HttpStatusCode.OK, startRes.StatusCode);
+        var inPlay = (await startRes.Content.ReadFromJsonAsync<AdminMatchResponse>())!;
+        Assert.Equal("InPlay", inPlay.Status);
+        Assert.True(inPlay.HasStarted);
+
+        // Cancel -> final state
+        var cancelRes = await adminClient.PostAsJsonAsync($"/api/admin/matches/{matchId}/status", new ChangeMatchStatusRequest
+        {
+            Action = "Cancel",
+            Version = inPlay.Version,
+        });
+        Assert.Equal(HttpStatusCode.OK, cancelRes.StatusCode);
+        var cancelled = (await cancelRes.Content.ReadFromJsonAsync<AdminMatchResponse>())!;
+        Assert.Equal("Cancelled", cancelled.Status);
+
+        // Further transitions rejected with 409
+        var invalidRes = await adminClient.PostAsJsonAsync($"/api/admin/matches/{matchId}/status", new ChangeMatchStatusRequest
+        {
+            Action = "Start",
+            Version = cancelled.Version,
+        });
+        Assert.Equal(HttpStatusCode.Conflict, invalidRes.StatusCode);
+
+        // Audit log contains all 4 changes
+        var auditEntries = (await adminClient.GetFromJsonAsync<List<AdminMatchAuditEntryResponse>>($"/api/admin/matches/{matchId}/audit"))!;
+        Assert.Equal(4, auditEntries.Count);
+        Assert.Equal("Cancelled", auditEntries[0].NewStatus);
+        Assert.All(auditEntries, e => Assert.Equal("res_admin", e.PerformedByUsername));
+    }
+
     private async Task<(Guid CompetitionId, Guid MatchId, uint Version)> SeedCompetitionAndMatchAsync()
     {
         using var scope = Factory.Services.CreateScope();
