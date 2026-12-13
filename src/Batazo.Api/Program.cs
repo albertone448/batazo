@@ -141,7 +141,16 @@ if (!app.Environment.IsDevelopment())
 
 app.UseSecurityHeaders();
 
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = context =>
+    {
+        if (context.Context.Request.Path.StartsWithSegments("/assets"))
+        {
+            context.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+        }
+    },
+});
 
 app.UseAuthentication();
 

@@ -16,13 +16,14 @@ Batazo aplica integración continua en **GitHub Actions** y despliegue continuo 
 
 ## Pipeline de CI (`.github/workflows/ci.yml`)
 
-El workflow [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) corre automáticamente en cada `pull_request` y en cada `push` a `main`, con permisos mínimos (`contents: read`) y tres jobs en paralelo sobre `ubuntu-latest`:
+El workflow [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) corre automáticamente en cada `pull_request` y en cada `push` a `main`, con permisos mínimos (`contents: read`) y cuatro jobs en paralelo sobre `ubuntu-latest`:
 
 | Job | Qué valida | Comandos ejecutados |
 | --- | --- | --- |
-| **Backend** | SDK fijado en [`global.json`](../global.json), compilación con advertencias como errores (`Directory.Build.props`) y `BannedApiAnalyzers`, pruebas unitarias + pruebas de integración con Testcontainers PostgreSQL 18 y formato C#. | `dotnet restore`, `dotnet build --no-restore -c Release`, `dotnet test --no-build -c Release`, `dotnet format --verify-no-changes --no-restore` |
-| **Frontend** | Node.js 24 LTS, instalación determinista, reglas ESLint, formato Prettier, chequeo estricto de TypeScript (`tsc -b`) y bundle de producción con Vite. | `npm ci`, `npm run lint`, `npm run format:check`, `npm run build` |
+| **Backend** | SDK fijado en [`global.json`](../global.json), caché de paquetes NuGet, compilación con advertencias como errores (`Directory.Build.props`) y `BannedApiAnalyzers`, pruebas unitarias + pruebas de integración con Testcontainers PostgreSQL 18 y formato C#. | `dotnet restore`, `dotnet build --no-restore -c Release`, `dotnet test --no-build -c Release`, `dotnet format --verify-no-changes --no-restore` |
+| **Frontend** | Node.js 24 LTS, caché de npm, instalación determinista, reglas ESLint, formato Prettier, chequeo estricto de TypeScript (`tsc -b`) y bundle de producción con Vite. | `npm ci`, `npm run lint`, `npm run format:check`, `npm run build` |
 | **Docs** | Estándar Documentation-as-Code: frontmatter YAML (`title`, `slug`, `description`), único encabezado `# ` y existencia en disco de todos los enlaces relativos en `README.md` y `docs/`. | `python3 scripts/validate-docs.py` |
+| **Docker** | Construcción completa de la imagen multi-etapa del [`Dockerfile`](../Dockerfile) con caché de capas en GitHub Actions (`push: false`). | `docker/build-push-action@v6` |
 
 ## Construcción de la imagen Docker
 
