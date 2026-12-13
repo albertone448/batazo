@@ -28,6 +28,8 @@ public sealed class Competition
 
     public bool IsArchived { get; private set; }
 
+    public bool IsCustom { get; private set; }
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     public IReadOnlyCollection<CompetitionTeam> Teams => _teams;
@@ -40,7 +42,8 @@ public sealed class Competition
         CompetitionSource source,
         DateTimeOffset createdAt,
         string? externalProvider = null,
-        string? externalId = null)
+        string? externalId = null,
+        bool isCustom = false)
     {
         var validation = ValidateDetails(name, season, out var normalizedName, out var normalizedSeason);
         if (validation.IsFailure)
@@ -57,6 +60,7 @@ public sealed class Competition
             ExternalProvider = string.IsNullOrWhiteSpace(externalProvider) ? null : externalProvider.Trim(),
             ExternalId = string.IsNullOrWhiteSpace(externalId) ? null : externalId.Trim(),
             IsArchived = false,
+            IsCustom = isCustom,
             CreatedAt = createdAt,
         });
     }

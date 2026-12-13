@@ -35,11 +35,14 @@ export type PoolDetail = {
   memberCount: number;
   scoringRules: ScoringRules;
   createdAt: string;
+  isCustomCompetition: boolean;
 };
 
 export type CreatePoolPayload = {
   name: string;
-  competitionId: string;
+  competitionId?: string | null;
+  isCustom?: boolean;
+  customCompetitionName?: string | null;
   exactPoints: number;
   differencePoints: number;
   outcomePoints: number;
@@ -184,6 +187,151 @@ export function useLeavePool(poolId: string) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['pools'] });
       queryClient.removeQueries({ queryKey: ['pools', poolId] });
+    },
+  });
+}
+
+export type CustomPoolTeamOption = {
+  id: string;
+  name: string;
+  code: string;
+  color: string;
+  isPrivate: boolean;
+  crestUrl: string | null;
+};
+
+export type CustomPoolCatalog = {
+  enrolledTeams: CustomPoolTeamOption[];
+  availableGlobalTeams: CustomPoolTeamOption[];
+  matchdays: {
+    id: string;
+    order: number;
+    number: number | null;
+    name: string;
+    isSpecial: boolean;
+    matchCount: number;
+  }[];
+  matches: {
+    id: string;
+    matchdayId: string;
+    homeTeamName: string;
+    homeTeamCode: string;
+    homeTeamColor: string;
+    awayTeamName: string;
+    awayTeamCode: string;
+    awayTeamColor: string;
+    kickoffAt: string;
+    status: string;
+    homeScore: number | null;
+    awayScore: number | null;
+    canEditTeamsOrDelete: boolean;
+    version: number;
+  }[];
+};
+
+export function useCustomPoolCatalog(poolId: string) {
+  return useQuery({
+    queryKey: ['pools', poolId, 'custom', 'catalog'],
+    queryFn: () =>
+      apiFetch<CustomPoolCatalog>(`/api/pools/${poolId}/custom/catalog`),
+  });
+}
+
+export function useAttachGlobalTeam(poolId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (teamId: string) =>
+      apiFetch<CustomPoolTeamOption>(
+        `/api/pools/${poolId}/custom/teams/attach`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ teamId }),
+        },
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ['pools', poolId, 'custom', 'catalog'],
+      });
+    },
+  });
+}
+
+export function useCreatePrivateTeam(poolId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { name: string; code: string; color: string }) =>
+      apiFetch<CustomPoolTeamOption>(
+        `/api/pools/${poolId}/custom/teams/create`,
+        {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        },
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ['pools', poolId, 'custom', 'catalog'],
+      });
+    },
+  });
+}
+
+export function useCreateCustomMatchday(poolId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { isSpecial: boolean; name?: string | null }) =>
+      apiFetch(`/api/pools/${poolId}/custom/matchdays`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ['pools', poolId, 'custom', 'catalog'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['pools', poolId, 'matches'],
+      });
+    },
+  });
+}
+
+export function useCreateCustomMatch(poolId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: {
+      matchdayId: string;
+      homeTeamId: string;
+      awayTeamId: string;
+      kickoffAt: string;
+    }) =>
+      apiFetch(`/api/pools/${poolId}/custom/matches`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ['pools', poolId, 'custom', 'catalog'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['pools', poolId, 'matches'],
+      });
+    },
+  });
+}
+
+export function useDeleteCustomMatch(poolId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (matchId: string) =>
+      apiFetchNoContent(`/api/pools/${poolId}/custom/matches/${matchId}`, {
+        method: 'DELETE',
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ['pools', poolId, 'custom', 'catalog'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['pools', poolId, 'matches'],
+      });
     },
   });
 }

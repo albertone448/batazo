@@ -34,6 +34,10 @@ public sealed class CompetitionConfiguration : IEntityTypeConfiguration<Competit
         builder.Property(c => c.IsArchived)
             .IsRequired();
 
+        builder.Property(c => c.IsCustom)
+            .HasDefaultValue(false)
+            .IsRequired();
+
         builder.Property(c => c.CreatedAt)
             .HasColumnType("timestamp with time zone")
             .IsRequired();

@@ -74,7 +74,8 @@ public sealed class PoolsController(
                         p.ScoringRules.ExactPoints,
                         p.ScoringRules.DifferencePoints,
                         p.ScoringRules.OutcomePoints),
-                    p.CreatedAt))
+                    p.CreatedAt,
+                    c.IsCustom))
             .SingleOrDefaultAsync(cancellationToken);
 
         if (detail is null)
@@ -91,22 +92,7 @@ public sealed class PoolsController(
         CancellationToken cancellationToken)
     {
         var userId = GetCurrentUserId();
-
-        var competition = await db.Competitions
-            .AsNoTracking()
-            .Where(c => c.Id == request.CompetitionId)
-            .Select(c => new { c.Id, c.Name, c.Season, c.IsArchived })
-            .SingleOrDefaultAsync(cancellationToken);
-
-        if (competition is null)
-        {
-            return CompetitionErrors.CompetitionNotFound.ToProblemResult(HttpContext);
-        }
-
-        if (competition.IsArchived)
-        {
-            return PoolErrors.CompetitionArchived.ToProblemResult(HttpContext);
-        }
+        var now = timeProvider.GetUtcNow();
 
         var scoringRules = ScoringRules.Create(
             request.ExactPoints,
@@ -118,14 +104,67 @@ public sealed class PoolsController(
             return scoringRules.Error!.ToProblemResult(HttpContext);
         }
 
-        var now = timeProvider.GetUtcNow();
+        Guid competitionId;
+        string competitionName;
+        string competitionSeason;
+        Competition? customCompetition = null;
+
+        if (request.IsCustom)
+        {
+            var customName = string.IsNullOrWhiteSpace(request.CustomCompetitionName)
+                ? request.Name.Trim()
+                : request.CustomCompetitionName.Trim();
+            var createdComp = Competition.Create(
+                customName,
+                now.Year.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                CompetitionSource.Manual,
+                now,
+                isCustom: true);
+
+            if (createdComp.IsFailure)
+            {
+                return createdComp.Error!.ToProblemResult(HttpContext);
+            }
+
+            customCompetition = createdComp.Value;
+            competitionId = customCompetition.Id;
+            competitionName = customCompetition.Name;
+            competitionSeason = customCompetition.Season;
+        }
+        else
+        {
+            if (!request.CompetitionId.HasValue || request.CompetitionId.Value == Guid.Empty)
+            {
+                return CompetitionErrors.CompetitionNotFound.ToProblemResult(HttpContext);
+            }
+
+            var competition = await db.Competitions
+                .AsNoTracking()
+                .Where(c => c.Id == request.CompetitionId.Value && !c.IsCustom)
+                .Select(c => new { c.Id, c.Name, c.Season, c.IsArchived })
+                .SingleOrDefaultAsync(cancellationToken);
+
+            if (competition is null)
+            {
+                return CompetitionErrors.CompetitionNotFound.ToProblemResult(HttpContext);
+            }
+
+            if (competition.IsArchived)
+            {
+                return PoolErrors.CompetitionArchived.ToProblemResult(HttpContext);
+            }
+
+            competitionId = competition.Id;
+            competitionName = competition.Name;
+            competitionSeason = competition.Season;
+        }
 
         for (var attempt = 0; attempt < MaxInviteCodeAttempts; attempt++)
         {
             var inviteCode = InviteCodeGenerator.Generate();
             var created = Pool.Create(
                 request.Name,
-                competition.Id,
+                competitionId,
                 userId,
                 inviteCode,
                 scoringRules.Value,
@@ -139,6 +178,11 @@ public sealed class PoolsController(
             var pool = created.Value;
             var membership = new PoolMember(pool.Id, userId, now);
 
+            if (customCompetition is not null)
+            {
+                db.Competitions.Add(customCompetition);
+            }
+
             db.Pools.Add(pool);
             db.PoolMembers.Add(membership);
 
@@ -149,9 +193,9 @@ public sealed class PoolsController(
                 var response = new PoolDetailResponse(
                     pool.Id,
                     pool.Name,
-                    competition.Id,
-                    competition.Name,
-                    competition.Season,
+                    competitionId,
+                    competitionName,
+                    competitionSeason,
                     IsAdmin: true,
                     pool.InviteCode,
                     MemberCount: 1,
@@ -159,7 +203,8 @@ public sealed class PoolsController(
                         pool.ScoringRules.ExactPoints,
                         pool.ScoringRules.DifferencePoints,
                         pool.ScoringRules.OutcomePoints),
-                    pool.CreatedAt);
+                    pool.CreatedAt,
+                    IsCustomCompetition: customCompetition is not null);
 
                 return Created($"/api/pools/{pool.Id}", response);
             }

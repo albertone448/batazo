@@ -47,6 +47,12 @@ namespace Batazo.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_archived");
 
+                    b.Property<bool>("IsCustom")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_custom");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(120)
@@ -358,8 +364,15 @@ namespace Batazo.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("name");
 
+                    b.Property<Guid?>("OwnerCompetitionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_competition_id");
+
                     b.HasKey("Id")
                         .HasName("pk_teams");
+
+                    b.HasIndex("OwnerCompetitionId")
+                        .HasDatabaseName("ix_teams_owner_competition_id");
 
                     b.HasIndex("ExternalProvider", "ExternalId")
                         .IsUnique()
@@ -923,6 +936,15 @@ namespace Batazo.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_matchdays_competitions_competition_id");
+                });
+
+            modelBuilder.Entity("Batazo.Domain.Competitions.Team", b =>
+                {
+                    b.HasOne("Batazo.Domain.Competitions.Competition", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerCompetitionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_teams_competitions_owner_competition_id");
                 });
 
             modelBuilder.Entity("Batazo.Domain.Competitions.TeamCrest", b =>

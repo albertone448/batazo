@@ -22,6 +22,7 @@ public sealed class AdminCompetitionsController(
     {
         var items = await db.Competitions
             .AsNoTracking()
+            .Where(c => !c.IsCustom)
             .OrderBy(c => c.IsArchived)
             .ThenByDescending(c => c.CreatedAt)
             .Select(c => new CompetitionSummaryResponse(
