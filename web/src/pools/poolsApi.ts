@@ -59,6 +59,22 @@ export type PoolMemberItem = {
   isCurrentUser: boolean;
 };
 
+export type PoolStandingRow = {
+  position: number;
+  userId: string;
+  username: string;
+  points: number;
+  exactCount: number;
+  differenceCount: number;
+  predictedCount: number;
+  isCurrentUser: boolean;
+};
+
+export type PoolStandings = {
+  matchdayId: string | null;
+  rows: PoolStandingRow[];
+};
+
 export function useMyPools() {
   return useQuery({
     queryKey: ['pools'],
@@ -114,6 +130,18 @@ export function usePoolMembers(poolId: string) {
   return useQuery({
     queryKey: ['pools', poolId, 'members'],
     queryFn: () => apiFetch<PoolMemberItem[]>(`/api/pools/${poolId}/members`),
+  });
+}
+
+export function usePoolStandings(poolId: string, matchdayId: string | null) {
+  return useQuery({
+    queryKey: ['pools', poolId, 'standings', matchdayId ?? 'all'],
+    queryFn: () => {
+      const qs = matchdayId
+        ? `?matchdayId=${encodeURIComponent(matchdayId)}`
+        : '';
+      return apiFetch<PoolStandings>(`/api/pools/${poolId}/standings${qs}`);
+    },
   });
 }
 
