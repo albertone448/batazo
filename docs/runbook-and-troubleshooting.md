@@ -88,3 +88,4 @@ Toda respuesta de error de la API usa `application/problem+json` con `code` y `t
 - [Desarrollo local](./local-development.md)
 - [CI/CD y despliegue](./ci-cd-and-deployment.md)
 - [Registro de decisiones técnicas](./decisiones-tecnicas.md)
+- [Checklist de lanzamiento y operación inicial](./launch-checklist.md)
