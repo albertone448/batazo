@@ -25,6 +25,8 @@ public sealed partial class Team
 
     public string? ExternalId { get; private set; }
 
+    public string? CrestETag { get; private set; }
+
     public bool IsArchived { get; private set; }
 
     public DateTimeOffset CreatedAt { get; private set; }
@@ -79,6 +81,10 @@ public sealed partial class Team
     public void Archive() => IsArchived = true;
 
     public void Unarchive() => IsArchived = false;
+
+    public void SetCrest(string etag) => CrestETag = etag;
+
+    public void ClearCrest() => CrestETag = null;
 
     private static Result ValidateDetails(
         string name,

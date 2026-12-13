@@ -30,6 +30,9 @@ public sealed class TeamConfiguration : IEntityTypeConfiguration<Team>
         builder.Property(t => t.ExternalId)
             .HasMaxLength(100);
 
+        builder.Property(t => t.CrestETag)
+            .HasMaxLength(64);
+
         builder.Property(t => t.IsArchived)
             .IsRequired();
 
