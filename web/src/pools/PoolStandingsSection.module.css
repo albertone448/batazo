@@ -1,0 +1,83 @@
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.filterGroup {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.filterLabel {
+  font: var(--text-label);
+  color: var(--color-text);
+}
+
+.filterSelect {
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: var(--text-body-sm);
+}
+
+.filterSelect:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.hint {
+  margin: 0;
+  font: var(--text-body-sm);
+  color: var(--color-text-muted);
+}
+
+.numHeader,
+.numCell {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.posCell {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  width: 56px;
+}
+
+.pointsCell {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font: var(--text-points);
+}
+
+.userCell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.currentUserRow {
+  background: var(--color-selected-bg);
+}
+
+.youBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--color-action-primary-bg);
+  color: var(--color-action-primary-text);
+  font: var(--text-caption);
+}

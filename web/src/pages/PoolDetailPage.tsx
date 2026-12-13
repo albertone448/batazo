@@ -9,10 +9,11 @@ import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { PoolMembersSection } from '../pools/PoolMembersSection';
 import { PoolPredictionsSection } from '../pools/PoolPredictionsSection';
+import { PoolStandingsSection } from '../pools/PoolStandingsSection';
 import { usePoolDetail, useRegenerateInviteCode } from '../pools/poolsApi';
 import styles from './PoolDetailPage.module.css';
 
-type TabKey = 'predictions' | 'members';
+type TabKey = 'predictions' | 'standings' | 'members';
 
 export function PoolDetailPage() {
   const { poolId } = useParams<{ poolId: string }>();
@@ -137,6 +138,15 @@ export function PoolDetailPage() {
         <button
           type="button"
           role="tab"
+          aria-selected={activeTab === 'standings'}
+          className={styles.tab}
+          onClick={() => setActiveTab('standings')}
+        >
+          Tabla
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={activeTab === 'members'}
           className={styles.tab}
           onClick={() => setActiveTab('members')}
@@ -147,6 +157,8 @@ export function PoolDetailPage() {
 
       {activeTab === 'predictions' ? (
         <PoolPredictionsSection poolId={pool.id} />
+      ) : activeTab === 'standings' ? (
+        <PoolStandingsSection poolId={pool.id} />
       ) : (
         <PoolMembersSection poolId={pool.id} isPoolAdmin={pool.isAdmin} />
       )}
