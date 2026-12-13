@@ -125,9 +125,11 @@ function CreatePoolCard({
   onCreated,
 }: CreatePoolCardProps) {
   const [name, setName] = useState('');
+  const [poolMode, setPoolMode] = useState<'official' | 'custom'>('official');
   const [competitionId, setCompetitionId] = useState(
     () => competitions[0]?.id ?? '',
   );
+  const [customCompetitionName, setCustomCompetitionName] = useState('');
   const [exactPoints, setExactPoints] = useState('5');
   const [differencePoints, setDifferencePoints] = useState('3');
   const [outcomePoints, setOutcomePoints] = useState('1');
@@ -149,8 +151,10 @@ function CreatePoolCard({
       setValidationError('Escribe un nombre para tu quiniela.');
       return;
     }
-    if (!selectedCompetitionId) {
-      setValidationError('Selecciona una competición activa.');
+    if (poolMode === 'official' && !selectedCompetitionId) {
+      setValidationError(
+        'Selecciona una competición activa o elige quiniela libre.',
+      );
       return;
     }
 
@@ -175,7 +179,12 @@ function CreatePoolCard({
     createPool.mutate(
       {
         name: trimmedName,
-        competitionId: selectedCompetitionId,
+        competitionId: poolMode === 'official' ? selectedCompetitionId : null,
+        isCustom: poolMode === 'custom',
+        customCompetitionName:
+          poolMode === 'custom'
+            ? customCompetitionName.trim() || trimmedName
+            : null,
         exactPoints: exact,
         differencePoints: diff,
         outcomePoints: outcome,
@@ -194,11 +203,6 @@ function CreatePoolCard({
 
       {isLoadingCompetitions ? (
         <LoadingState label="Cargando competiciones activas..." />
-      ) : competitions.length === 0 ? (
-        <Alert tone="warning" title="No hay competiciones activas">
-          Un administrador global debe crear al menos una competición activa
-          antes de poder abrir una quiniela.
-        </Alert>
       ) : (
         <form noValidate onSubmit={handleSubmit} className={styles.form}>
           {(validationError || serverError) && (
@@ -210,6 +214,23 @@ function CreatePoolCard({
             </Alert>
           )}
 
+          <div className={styles.fieldGroup}>
+            <label htmlFor="pool-mode" className={styles.label}>
+              Tipo de quiniela
+            </label>
+            <select
+              id="pool-mode"
+              className={styles.select}
+              value={poolMode}
+              onChange={(event) =>
+                setPoolMode(event.target.value as 'official' | 'custom')
+              }
+            >
+              <option value="official">Competición oficial</option>
+              <option value="custom">Quiniela libre (partidos propios)</option>
+            </select>
+          </div>
+
           <TextField
             label="Nombre de la quiniela"
             placeholder="Ej. Quiniela de la oficina"
@@ -218,23 +239,41 @@ function CreatePoolCard({
             onChange={(event) => setName(event.target.value)}
           />
 
-          <div className={styles.fieldGroup}>
-            <label htmlFor="pool-competition" className={styles.label}>
-              Competición
-            </label>
-            <select
-              id="pool-competition"
-              className={styles.select}
-              value={selectedCompetitionId}
-              onChange={(event) => setCompetitionId(event.target.value)}
+          {poolMode === 'custom' ? (
+            <TextField
+              label="Nombre de tu competición privada (opcional)"
+              placeholder="Ej. Torneo interno"
+              maxLength={120}
+              value={customCompetitionName}
+              onChange={(event) => setCustomCompetitionName(event.target.value)}
+            />
+          ) : competitions.length === 0 ? (
+            <Alert
+              tone="warning"
+              title="No hay competiciones oficiales activas"
             >
-              {competitions.map((comp) => (
-                <option key={comp.id} value={comp.id}>
-                  {comp.name} · {comp.season}
-                </option>
-              ))}
-            </select>
-          </div>
+              Puedes cambiar a &ldquo;Quiniela libre&rdquo; para cargar tus
+              propios equipos y partidos.
+            </Alert>
+          ) : (
+            <div className={styles.fieldGroup}>
+              <label htmlFor="pool-competition" className={styles.label}>
+                Competición
+              </label>
+              <select
+                id="pool-competition"
+                className={styles.select}
+                value={selectedCompetitionId}
+                onChange={(event) => setCompetitionId(event.target.value)}
+              >
+                {competitions.map((comp) => (
+                  <option key={comp.id} value={comp.id}>
+                    {comp.name} · {comp.season}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <div className={styles.rulesRow}>
             <TextField

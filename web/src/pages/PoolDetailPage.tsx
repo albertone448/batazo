@@ -7,13 +7,14 @@ import { Card } from '../components/Card';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
+import { PoolCustomSection } from '../pools/PoolCustomSection';
 import { PoolMembersSection } from '../pools/PoolMembersSection';
 import { PoolPredictionsSection } from '../pools/PoolPredictionsSection';
 import { PoolStandingsSection } from '../pools/PoolStandingsSection';
 import { usePoolDetail, useRegenerateInviteCode } from '../pools/poolsApi';
 import styles from './PoolDetailPage.module.css';
 
-type TabKey = 'predictions' | 'standings' | 'members';
+type TabKey = 'predictions' | 'standings' | 'members' | 'manage';
 
 export function PoolDetailPage() {
   const { poolId } = useParams<{ poolId: string }>();
@@ -153,12 +154,25 @@ export function PoolDetailPage() {
         >
           Miembros ({pool.memberCount})
         </button>
+        {pool.isAdmin && pool.isCustomCompetition && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'manage'}
+            className={styles.tab}
+            onClick={() => setActiveTab('manage')}
+          >
+            Gestionar partidos
+          </button>
+        )}
       </div>
 
       {activeTab === 'predictions' ? (
         <PoolPredictionsSection poolId={pool.id} />
       ) : activeTab === 'standings' ? (
         <PoolStandingsSection poolId={pool.id} />
+      ) : activeTab === 'manage' && pool.isAdmin && pool.isCustomCompetition ? (
+        <PoolCustomSection poolId={pool.id} />
       ) : (
         <PoolMembersSection poolId={pool.id} isPoolAdmin={pool.isAdmin} />
       )}
